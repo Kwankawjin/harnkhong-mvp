@@ -8299,6 +8299,13 @@ if (testMode) {
     location.href = "/";
   });
 }
+// Initialize Vercel Analytics (only in browser environment)
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  import('@vercel/analytics').then(({ inject }) => inject()).catch(() => {
+    // Analytics initialization failed, app will continue without tracking
+  });
+}
+
 render();
 if (supabaseConfigured) {
   refreshAuthProviders().then(() => {
