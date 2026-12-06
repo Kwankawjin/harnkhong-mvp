@@ -1943,12 +1943,12 @@ function explore() {
     ${pastGroupsShowcase()}
   </div>`;
 }
-/* Groups that already ran on HarnKhong: shown under the open groups as a glass folder, for trust. */
+/* Every group ever opened on HarnKhong: shown under the open groups as a glass folder, for trust.
+   The count includes groups still taking members, so the section shows as soon as one group exists. */
 function pastGroups() {
-  return state.groups.filter(
-    (g) => g.status !== "cancelled" && (g.closedAt || g.orderId || groupFull(g)),
-  );
+  return state.groups.filter((g) => g.status !== "cancelled");
 }
+const groupFinished = (g) => Boolean(g.closedAt || g.orderId || groupFull(g));
 function pastGroupsShowcase() {
   const past = pastGroups();
   if (!past.length) return "";
@@ -1957,7 +1957,7 @@ function pastGroupsShowcase() {
     <div class="past-groups-copy">
       <span class="past-groups-eyebrow">${icon("shield", 16)} ${t("ผลงานที่ผ่านมา")}</span>
       <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
-      <p>${t("ทุกกลุ่มในแฟ้มนี้รวมสมาชิกได้จริงและแบ่งยอดกันเรียบร้อยแล้ว กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด")}</p>
+      <p>${t("รวมทุกกลุ่มที่เคยเปิดหารกันบน HarnKhong กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด")}</p>
       <dl class="past-groups-stats">
         <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${past.length.toLocaleString(locale)}</dd></div>
         <div><dt>${t("สมาชิกที่ร่วมหาร")}</dt><dd>${members.toLocaleString(locale)}</dd></div>
@@ -1970,9 +1970,11 @@ function mountPastGroupsFolder() {
   const mount = document.querySelector("#past-groups-folder");
   if (!mount) return;
   const past = pastGroups();
+  // Finished groups go nearest the glass (the end of the list); open ones fill in behind them.
+  const when = (g) => String(g.closedAt || g.createdAt || "");
   const shown = past
     .filter((g) => g.visibility === "public")
-    .sort((x, y) => String(x.closedAt || x.createdAt || "").localeCompare(String(y.closedAt || y.createdAt || "")))
+    .sort((x, y) => groupFinished(x) - groupFinished(y) || when(x).localeCompare(when(y)))
     .slice(-4);
   const arts = ["ember", "verdant", "dusk", "glacier", "aurora"];
   const files = shown.map((g, index) => ({
