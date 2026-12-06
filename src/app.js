@@ -127,6 +127,7 @@ let adminPageModulePromise = null;
 import { loadGroupMessages, sendGroupMessage } from "./group-chat.js";
 import {
   loadSupabaseGroups,
+  loadSupabaseGroupShowcase,
   resolveSupabaseInvite,
   createSupabaseGroup,
   joinSupabaseGroup,
@@ -1943,24 +1944,66 @@ function explore() {
     ${pastGroupsShowcase()}
   </div>`;
 }
-/* Every group ever opened on HarnKhong: shown under the open groups as a glass folder, for trust.
-   The count includes groups still taking members, so the section shows as soon as one group exists. */
-function pastGroups() {
-  return state.groups.filter((g) => g.status !== "cancelled");
+/* Every group ever opened on HarnKhong, as a glass folder under the open groups, for trust.
+   The folder holds what the list above does not show: full, finished and private groups.
+   With Supabase the numbers come from group_showcase(), which can count private groups that
+   visitors cannot read; a private group's card never carries its name or id. */
+const groupOpenForJoining = (g) =>
+  g.visibility === "public" && g.status !== "cancelled" && !g.closedAt && !g.orderId && !groupFull(g);
+function groupShowcase() {
+  const remote = supabaseConfigured ? state.remoteGroupShowcase : null;
+  if (remote)
+    return {
+      total: Number(remote.total_groups) || 0,
+      members: Number(remote.total_members) || 0,
+      privateCount: Number(remote.private_groups) || 0,
+      groups: (remote.groups || []).map((g) => ({
+        id: g.id,
+        name: g.name,
+        image: g.image,
+        category: g.category,
+        members: Number(g.members) || 0,
+        capacity: Number(g.capacity) || 0,
+        kind: g.kind,
+      })),
+    };
+  const all = state.groups.filter((g) => g.status !== "cancelled");
+  const kindOf = (g) => (g.visibility !== "public" ? "private" : g.closedAt || g.orderId ? "closed" : "full");
+  const when = (g) => String(g.closedAt || g.createdAt || "");
+  return {
+    total: all.length,
+    members: all.reduce((sum, g) => sum + (g.members?.length || 0), 0),
+    privateCount: all.filter((g) => g.visibility !== "public").length,
+    groups: all
+      .filter((g) => !groupOpenForJoining(g))
+      .sort((x, y) => when(y).localeCompare(when(x)))
+      .slice(0, 6)
+      .map((g) => {
+        const kind = kindOf(g);
+        return {
+          id: kind === "private" ? null : g.id,
+          name: kind === "private" ? null : g.name,
+          image: kind === "private" ? null : g.images?.[0],
+          category: g.category,
+          members: g.members?.length || 0,
+          capacity: g.capacity,
+          kind,
+        };
+      }),
+  };
 }
-const groupFinished = (g) => Boolean(g.closedAt || g.orderId || groupFull(g));
 function pastGroupsShowcase() {
-  const past = pastGroups();
-  if (!past.length) return "";
-  const members = past.reduce((sum, g) => sum + (g.members?.length || 0), 0);
+  const { total, members, privateCount } = groupShowcase();
+  if (!total) return "";
   return `<section class="past-groups-showcase" aria-labelledby="past-groups-heading">
     <div class="past-groups-copy">
       <span class="past-groups-eyebrow">${icon("shield", 16)} ${t("ผลงานที่ผ่านมา")}</span>
       <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
-      <p>${t("รวมทุกกลุ่มที่เคยเปิดหารกันบน HarnKhong กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด")}</p>
+      <p>${t("นอกจากกลุ่มที่เปิดรับอยู่ ยังมีกลุ่มที่คนเต็มแล้ว จบแล้ว และกลุ่มส่วนตัวที่หารกันในหมู่เพื่อน กดที่แฟ้มเพื่อดู")}</p>
       <dl class="past-groups-stats">
-        <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${past.length.toLocaleString(locale)}</dd></div>
+        <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${total.toLocaleString(locale)}</dd></div>
         <div><dt>${t("สมาชิกที่ร่วมหาร")}</dt><dd>${members.toLocaleString(locale)}</dd></div>
+        ${privateCount ? `<div><dt>${t("กลุ่มส่วนตัว")}</dt><dd>${privateCount.toLocaleString(locale)}</dd></div>` : ""}
       </dl>
     </div>
     <div class="past-groups-folder" id="past-groups-folder" aria-label="${t("กลุ่มที่ใช้มาแล้ว")}"></div>
@@ -1969,26 +2012,25 @@ function pastGroupsShowcase() {
 function mountPastGroupsFolder() {
   const mount = document.querySelector("#past-groups-folder");
   if (!mount) return;
-  const past = pastGroups();
-  // Finished groups go nearest the glass (the end of the list); open ones fill in behind them.
-  const when = (g) => String(g.closedAt || g.createdAt || "");
-  const shown = past
-    .filter((g) => g.visibility === "public")
-    .sort((x, y) => groupFinished(x) - groupFinished(y) || when(x).localeCompare(when(y)))
-    .slice(-4);
+  const { total, groups } = groupShowcase();
   const arts = ["ember", "verdant", "dusk", "glacier", "aurora"];
-  const files = shown.map((g, index) => ({
-    name: g.name,
-    meta: t("{count} คน", { count: g.members?.length || 0 }),
-    ...(g.images?.[0] ? { image: g.images[0] } : { art: arts[index % arts.length] }),
-    id: g.id,
-  }));
+  const kindLabel = { closed: "จบแล้ว", full: "คนเต็มแล้ว" };
+  // The folder puts the last file nearest the glass: newest last.
+  const files = groups
+    .slice(0, 4)
+    .reverse()
+    .map((g, index) => ({
+      name: g.kind === "private" ? t("กลุ่มส่วนตัว") : g.name,
+      meta: g.kind === "private" ? t("{count} คน", { count: g.members }) : `${t(kindLabel[g.kind])} · ${t("{count} คน", { count: g.members })}`,
+      ...(g.image && isLocalImage(g.image) ? { image: g.image } : { art: arts[index % arts.length] }),
+      id: g.id,
+    }));
   whenReactUi(mount, () => {
     pastGroupsFolderRoot = createRoot(mount);
     pastGroupsFolderRoot.render(
       React.createElement(GlassFolder, {
         label: t("กลุ่มที่ใช้มาแล้ว"),
-        meta: t("เปิดแล้ว {count} กลุ่ม", { count: past.length.toLocaleString(locale) }),
+        meta: t("เปิดแล้ว {count} กลุ่ม", { count: total.toLocaleString(locale) }),
         tone: "dark",
         art: "ember",
         labelPlacement: "top-right",
@@ -8183,6 +8225,8 @@ async function fetchSupabaseState(authUser) {
       await Promise.all(due.map((g) => syncSupabaseCycles(g.id)));
       snapshot = await loadSupabaseGroups();
     }
+    // Older databases lack group_showcase; the folder then falls back to the groups loaded above.
+    snapshot.showcase = await loadSupabaseGroupShowcase().catch(() => null);
     snapshot.subscription = authUser ? await loadSupabaseSubscription().catch(() => null) : null;
     snapshot.payoutAccount = authUser ? await loadSupabasePayoutAccount(authUser.id).catch(() => null) : null;
     [snapshot.announcements, snapshot.noteReads] = authUser
@@ -8266,6 +8310,7 @@ if (supabaseConfigured) {
         remotePayoutAccount: result.snapshot.payoutAccount || null,
         remoteAnnouncements: result.snapshot.announcements || [],
         remoteNoteReads: result.snapshot.noteReads || [],
+        remoteGroupShowcase: result.snapshot.showcase || null,
       };
       groupsLoading = false;
       groupsError = null;
