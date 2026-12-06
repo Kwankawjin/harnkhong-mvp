@@ -200,6 +200,12 @@ export async function loadSupabaseGroups(client = supabase) {
   };
 }
 
+/** Totals and a few cards for the "groups so far" folder, private groups included but unnamed. */
+export async function loadSupabaseGroupShowcase(client = supabase) {
+  const { data, error } = await client.rpc("group_showcase", { p_limit: 4 });
+  if (error) throw error;
+  return data;
+}
 export async function resolveSupabaseInvite(groupId, token, userId) {
   if (!userId) return null;
   const { data, error } = await supabase.rpc("resolve_group_invite", {

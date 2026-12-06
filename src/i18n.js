@@ -508,8 +508,11 @@ const labels = {
   กลุ่มที่เข้าร่วมได้: "Groups accepting members",
   ผลงานที่ผ่านมา: "Track record",
   "กลุ่มที่เคยเปิดบน HarnKhong": "Groups already run on HarnKhong",
-  "รวมทุกกลุ่มที่เคยเปิดหารกันบน HarnKhong กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด":
-    "Every group ever opened to split on HarnKhong. Tap the folder to see the latest ones.",
+  "นอกจากกลุ่มที่เปิดรับอยู่ ยังมีกลุ่มที่คนเต็มแล้ว จบแล้ว และกลุ่มส่วนตัวที่หารกันในหมู่เพื่อน กดที่แฟ้มเพื่อดู":
+    "Beyond the groups open now, there are full, finished and private groups splitting among friends. Tap the folder to look.",
+  กลุ่มส่วนตัว: "Private group",
+  คนเต็มแล้ว: "Full",
+  จบแล้ว: "Finished",
   กลุ่มที่เปิดแล้ว: "Groups opened",
   สมาชิกที่ร่วมหาร: "Members who split",
   กลุ่มที่ใช้มาแล้ว: "Groups so far",

@@ -44,6 +44,7 @@ function app() {
     currentCycle: () => null,
     syncSupabaseCycles: async () => {},
     loadSupabaseSubscription: async () => null,
+    loadSupabaseGroupShowcase: async () => null,
     loadSupabaseAnnouncements: async () => [],
     loadSupabaseNoteReads: async () => [],
     loadSupabasePayoutAccount: async () => null,
