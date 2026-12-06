@@ -506,6 +506,15 @@ const labels = {
   เลื่อนหมวดหมู่ไปซ้าย: "Scroll categories left",
   เลื่อนหมวดหมู่ไปขวา: "Scroll categories right",
   กลุ่มที่เข้าร่วมได้: "Groups accepting members",
+  ผลงานที่ผ่านมา: "Track record",
+  "กลุ่มที่เคยเปิดบน HarnKhong": "Groups already run on HarnKhong",
+  "ทุกกลุ่มในแฟ้มนี้รวมสมาชิกได้จริงและแบ่งยอดกันเรียบร้อยแล้ว กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด":
+    "Every group in this folder filled up for real and split the bill. Tap the folder to see the latest ones.",
+  กลุ่มที่เปิดแล้ว: "Groups opened",
+  สมาชิกที่ร่วมหาร: "Members who split",
+  กลุ่มที่ใช้มาแล้ว: "Past groups",
+  "เปิดแล้ว {count} กลุ่ม": "{count} groups opened",
+  "{count} คน": "{count} members",
   "ยอดเป็นประมาณการก่อนเข้าร่วม และจะคำนวณใหม่เมื่อจำนวนสมาชิกเปลี่ยน":
     "Shares are estimates and recalculate when membership changes.",
   "ลองค้นหาอีกครั้ง หรือเริ่มกลุ่มสำหรับสินค้าที่สนใจ":

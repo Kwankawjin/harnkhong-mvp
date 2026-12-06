@@ -14550,8 +14550,16 @@ textarea,
 .past-groups-stats div { margin: 0; }
 .past-groups-stats dt { font-size: 13px; color: rgba(244, 239, 233, 0.6); }
 .past-groups-stats dd { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
-.past-groups-folder { display: flex; justify-content: center; min-height: 340px; }
+/* Top padding leaves room for the group cards to rise out of the folder when it opens. */
+.past-groups-folder { display: flex; justify-content: center; min-height: 340px; padding-top: 64px; }
+/* The folder ships with monospace meta text, which spaces Thai out; use the site font instead. */
+.past-groups-folder .gf-root { font-family: var(--font-base); }
+.past-groups-folder .gf-title { font-family: var(--font-heading); font-size: 20px; font-weight: 700; }
+.past-groups-folder .gf-meta,
+.past-groups-folder .gf-sheet-meta { font-family: var(--font-base); letter-spacing: 0; }
+.past-groups-folder .gf-meta { font-size: 14px; font-weight: 600; color: #ffb59a; }
+.past-groups-folder .gf-sheet-name { font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) {
   .past-groups-showcase { grid-template-columns: 1fr; padding: 28px 20px; gap: 12px; text-align: left; }
-  .past-groups-folder { min-height: 300px; }
+  .past-groups-folder { min-height: 300px; padding-top: 72px; }
 }
