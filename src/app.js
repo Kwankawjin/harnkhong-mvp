@@ -1947,7 +1947,7 @@ function explore() {
 /* Every group ever opened on HarnKhong, as a glass folder under the open groups, for trust.
    The folder holds what the list above does not show: full, finished and private groups.
    With Supabase the numbers come from group_showcase(), which can count private groups that
-   visitors cannot read; a private group's card never carries its name or id. */
+   visitors cannot read; a private group's card shows its name but never its id or pictures. */
 const groupOpenForJoining = (g) =>
   g.visibility === "public" && g.status !== "cancelled" && !g.closedAt && !g.orderId && !groupFull(g);
 function groupShowcase() {
@@ -1982,7 +1982,7 @@ function groupShowcase() {
         const kind = kindOf(g);
         return {
           id: kind === "private" ? null : g.id,
-          name: kind === "private" ? null : g.name,
+          name: g.name,
           image: kind === "private" ? null : g.images?.[0],
           category: g.category,
           members: g.members?.length || 0,
@@ -2014,14 +2014,14 @@ function mountPastGroupsFolder() {
   if (!mount) return;
   const { total, groups } = groupShowcase();
   const arts = ["ember", "verdant", "dusk", "glacier", "aurora"];
-  const kindLabel = { closed: "จบแล้ว", full: "คนเต็มแล้ว" };
+  const kindLabel = { private: "ส่วนตัว", closed: "จบแล้ว", full: "คนเต็มแล้ว" };
   // The folder puts the last file nearest the glass: newest last.
   const files = groups
     .slice(0, 4)
     .reverse()
     .map((g, index) => ({
-      name: g.kind === "private" ? t("กลุ่มส่วนตัว") : g.name,
-      meta: g.kind === "private" ? t("{count} คน", { count: g.members }) : `${t(kindLabel[g.kind])} · ${t("{count} คน", { count: g.members })}`,
+      name: g.name || t("กลุ่มส่วนตัว"),
+      meta: `${t(kindLabel[g.kind])} · ${t("{count} คน", { count: g.members })}`,
       ...(g.image && isLocalImage(g.image) ? { image: g.image } : { art: arts[index % arts.length] }),
       id: g.id,
     }));
