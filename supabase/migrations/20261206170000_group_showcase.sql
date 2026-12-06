@@ -1,6 +1,7 @@
 -- The "groups so far" folder on /explore shows how many groups have run on HarnKhong, including
 -- private (link-only) ones that visitors cannot read under RLS. This returns only aggregates and a
--- few cards: a private group's card carries its category and member count, never its name or id.
+-- few cards. A private group's card carries its name, category and member count, but never its id
+-- (the invite link stays secret) or its pictures.
 create or replace function public.group_showcase(p_limit integer default 4)
 returns jsonb
 language sql
@@ -43,7 +44,7 @@ as $$
     'groups', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', case when s.kind = 'private' then null else s.id end,
-        'name', case when s.kind = 'private' then null else s.name end,
+        'name', s.name,
         'image', case when s.kind = 'private' then null else s.images ->> 0 end,
         'category', s.category,
         'members', s.members,
