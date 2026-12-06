@@ -102,11 +102,13 @@ let React = null;
 let createRoot = null;
 let DoodleCrewFooter = null;
 let LanyardBadge = null;
+let GlassFolder = null;
+let pastGroupsFolderRoot = null;
 let reactUiPromise = null;
 let renderGeneration = 0;
 function loadReactUi() {
   reactUiPromise ||= import("./react-ui.js").then((ui) => {
-    ({ React, createRoot, DoodleCrewFooter, LanyardBadge } = ui);
+    ({ React, createRoot, DoodleCrewFooter, LanyardBadge, GlassFolder } = ui);
     return ui;
   });
   return reactUiPromise;
@@ -1938,7 +1940,63 @@ function explore() {
     <section aria-labelledby="open-groups-heading"><div class="section-header"><div><h2 id="open-groups-heading">${t("กลุ่มที่เข้าร่วมได้")} <small>${t("{count} กลุ่ม", { count: openGroups.length })}</small></h2><p>${t("ยอดเป็นประมาณการก่อนเข้าร่วม และจะคำนวณใหม่เมื่อจำนวนสมาชิกเปลี่ยน")}</p></div></div>
       ${openGroups.length ? `<div class="group-grid">${pageGroups.map(groupCard).join("")}</div>${pagination}` : `<div class="empty"><h3>${t("ยังไม่มีกลุ่มที่เปิดรับ")}</h3><p>${t("ลองค้นหาชื่อกลุ่มหรือหมวดอื่น")}</p>${a("/explore", t("ดูทั้งหมด"), "button outline")}</div>`}
     </section>
+    ${pastGroupsShowcase()}
   </div>`;
+}
+/* Groups that already ran on HarnKhong: shown under the open groups as a glass folder, for trust. */
+function pastGroups() {
+  return state.groups.filter(
+    (g) => g.status !== "cancelled" && (g.closedAt || g.orderId || groupFull(g)),
+  );
+}
+function pastGroupsShowcase() {
+  const past = pastGroups();
+  if (!past.length) return "";
+  const members = past.reduce((sum, g) => sum + (g.members?.length || 0), 0);
+  return `<section class="past-groups-showcase" aria-labelledby="past-groups-heading">
+    <div class="past-groups-copy">
+      <span class="past-groups-eyebrow">${icon("shield", 16)} ${t("ผลงานที่ผ่านมา")}</span>
+      <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
+      <p>${t("ทุกกลุ่มในแฟ้มนี้รวมสมาชิกได้จริงและแบ่งยอดกันเรียบร้อยแล้ว กดที่แฟ้มเพื่อดูตัวอย่างกลุ่มล่าสุด")}</p>
+      <dl class="past-groups-stats">
+        <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${past.length.toLocaleString(locale)}</dd></div>
+        <div><dt>${t("สมาชิกที่ร่วมหาร")}</dt><dd>${members.toLocaleString(locale)}</dd></div>
+      </dl>
+    </div>
+    <div class="past-groups-folder" id="past-groups-folder" aria-label="${t("กลุ่มที่ใช้มาแล้ว")}"></div>
+  </section>`;
+}
+function mountPastGroupsFolder() {
+  const mount = document.querySelector("#past-groups-folder");
+  if (!mount) return;
+  const past = pastGroups();
+  const shown = past
+    .filter((g) => g.visibility === "public")
+    .sort((x, y) => String(x.closedAt || x.createdAt || "").localeCompare(String(y.closedAt || y.createdAt || "")))
+    .slice(-4);
+  const arts = ["ember", "verdant", "dusk", "glacier", "aurora"];
+  const files = shown.map((g, index) => ({
+    name: g.name,
+    meta: t("{count} คน", { count: g.members?.length || 0 }),
+    ...(g.images?.[0] ? { image: g.images[0] } : { art: arts[index % arts.length] }),
+    id: g.id,
+  }));
+  whenReactUi(mount, () => {
+    pastGroupsFolderRoot = createRoot(mount);
+    pastGroupsFolderRoot.render(
+      React.createElement(GlassFolder, {
+        label: t("กลุ่มที่ใช้มาแล้ว"),
+        meta: t("เปิดแล้ว {count} กลุ่ม", { count: past.length.toLocaleString(locale) }),
+        tone: "dark",
+        art: "ember",
+        labelPlacement: "top-right",
+        action: "none",
+        files,
+        width: Math.min(340, mount.clientWidth || 340),
+        onFileSelect: (file) => file.id && go(`/groups/${file.id}`),
+      }),
+    );
+  });
 }
 function legacyProductRoute(id) {
   const product = listing(id);
@@ -4566,6 +4624,8 @@ function render() {
     doodleFooterRoot = null;
     profileBadgeRoot?.unmount();
     profileBadgeRoot = null;
+    pastGroupsFolderRoot?.unmount();
+    pastGroupsFolderRoot = null;
     adminPageModulePromise ||= import("./admin.js");
     adminPageModulePromise.then((module) => {
       adminPageModule = module;
@@ -4620,6 +4680,8 @@ function render() {
   doodleFooterRoot = null;
   profileBadgeRoot?.unmount();
   profileBadgeRoot = null;
+  pastGroupsFolderRoot?.unmount();
+  pastGroupsFolderRoot = null;
 
   document.querySelector("#app").innerHTML = `
     ${icons}
@@ -4692,6 +4754,7 @@ function render() {
   revealWhySection();
   revealHomeSections();
   remindDuePayments();
+  mountPastGroupsFolder();
 
   const footerMount = document.querySelector("#interactive-footer");
   if (footerMount) {

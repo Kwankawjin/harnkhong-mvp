@@ -14523,3 +14523,35 @@ textarea,
 .profile-dropdown-reload:hover { border-color: var(--blue, #0868d8); }
 .profile-dropdown-reload.is-spinning svg { animation: reload-spin 0.7s linear infinite; }
 @keyframes reload-spin { to { transform: rotate(360deg); } }
+
+/* Past groups: a dark glass-folder showcase under the open groups on /explore. */
+.past-groups-showcase {
+  margin-top: 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  align-items: center;
+  gap: 32px;
+  padding: 36px 40px;
+  border-radius: 28px;
+  color: #f4efe9;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    radial-gradient(120% 90% at 85% 40%, #2a1512 0%, #0d0b0c 62%);
+  overflow: hidden;
+}
+.past-groups-eyebrow {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 600; letter-spacing: 0.02em;
+  color: #ffb59a;
+}
+.past-groups-copy h2 { margin: 10px 0 8px; font-size: clamp(24px, 3vw, 32px); color: #fff; line-height: 1.25; }
+.past-groups-copy p { margin: 0; max-width: 44ch; color: rgba(244, 239, 233, 0.72); line-height: 1.6; }
+.past-groups-stats { display: flex; gap: 32px; margin: 24px 0 0; }
+.past-groups-stats div { margin: 0; }
+.past-groups-stats dt { font-size: 13px; color: rgba(244, 239, 233, 0.6); }
+.past-groups-stats dd { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.past-groups-folder { display: flex; justify-content: center; min-height: 340px; }
+@media (max-width: 760px) {
+  .past-groups-showcase { grid-template-columns: 1fr; padding: 28px 20px; gap: 12px; text-align: left; }
+  .past-groups-folder { min-height: 300px; }
+}
