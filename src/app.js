@@ -1993,18 +1993,45 @@ function groupShowcase() {
   };
 }
 function pastGroupsShowcase() {
-  const { total, members, groups } = groupShowcase();
+  const { total, members, privateCount } = groupShowcase();
   if (!total) return "";
-  // A single quiet line under the open groups; tapping it unfolds the folder of past groups in place.
-  const latest = groups.find((g) => g.name);
-  return `<details class="past-groups-note">
-    <summary>
-      <span class="past-groups-note-line">${icon("shield", 14)} ${t("เคยเปิดบน HarnKhong แล้ว {count} กลุ่ม", { count: total.toLocaleString(locale) })} · ${t("ร่วมหาร {count} คน", { count: members.toLocaleString(locale) })}</span>
-      ${latest ? `<span class="past-groups-note-latest">${t("ล่าสุด: {name}", { name: escape(latest.name) })}</span>` : ""}
-      <b>${t("ดูกลุ่มที่จบแล้ว")}</b>
-    </summary>
+  // A compact dark card: numbers on the left, the folder of past groups on the right.
+  // The button opens the folder so its group cards rise out and can be tapped.
+  return `<section class="past-groups-showcase" aria-labelledby="past-groups-heading">
+    <div class="past-groups-copy">
+      <span class="past-groups-eyebrow">${icon("shield", 14)} ${t("ผลงานที่ผ่านมา")}</span>
+      <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
+      <dl class="past-groups-stats">
+        <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${total.toLocaleString(locale)}</dd></div>
+        <div><dt>${t("สมาชิกที่ร่วมหาร")}</dt><dd>${members.toLocaleString(locale)}</dd></div>
+        ${privateCount ? `<div><dt>${t("กลุ่มส่วนตัว")}</dt><dd>${privateCount.toLocaleString(locale)}</dd></div>` : ""}
+      </dl>
+      <button type="button" class="past-groups-toggle" id="past-groups-toggle" aria-controls="past-groups-folder" aria-expanded="false">${t("ดูกลุ่มที่จบแล้ว")}</button>
+    </div>
     <div class="past-groups-folder" id="past-groups-folder" aria-label="${t("กลุ่มที่ใช้มาแล้ว")}"></div>
-  </details>`;
+  </section>`;
+}
+// Keep the card's button in step with the folder, whichever of the two was tapped.
+function wirePastGroupsToggle(mount) {
+  const toggle = document.querySelector("#past-groups-toggle");
+  if (!toggle) return;
+  const sync = (hit) => {
+    const open = hit?.getAttribute("aria-expanded") === "true";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.textContent = open ? t("ซ่อนกลุ่มที่จบแล้ว") : t("ดูกลุ่มที่จบแล้ว");
+  };
+  toggle.addEventListener("click", () => mount.querySelector(".gf-hit")?.click());
+  const watch = () => {
+    const hit = mount.querySelector(".gf-hit");
+    if (!hit) return false;
+    new MutationObserver(() => sync(hit)).observe(hit, { attributes: true, attributeFilter: ["aria-expanded"] });
+    sync(hit);
+    return true;
+  };
+  if (!watch()) {
+    const wait = new MutationObserver(() => watch() && wait.disconnect());
+    wait.observe(mount, { childList: true, subtree: true });
+  }
 }
 function mountPastGroupsFolder() {
   const mount = document.querySelector("#past-groups-folder");
@@ -2022,6 +2049,7 @@ function mountPastGroupsFolder() {
       ...(g.image && isLocalImage(g.image) ? { image: g.image } : { art: arts[index % arts.length] }),
       id: g.id,
     }));
+  wirePastGroupsToggle(mount);
   whenReactUi(mount, () => {
     pastGroupsFolderRoot = createRoot(mount);
     pastGroupsFolderRoot.render(
@@ -2033,7 +2061,7 @@ function mountPastGroupsFolder() {
         labelPlacement: "top-right",
         action: "none",
         files,
-        width: window.innerWidth <= 760 ? 210 : 260,
+        width: window.innerWidth <= 480 ? 140 : window.innerWidth <= 760 ? 190 : window.innerWidth <= 1024 ? 220 : 240,
         onFileSelect: (file) => file.id && go(`/groups/${file.id}`),
       }),
     );

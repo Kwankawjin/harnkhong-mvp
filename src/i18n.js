@@ -512,6 +512,7 @@ const labels = {
   "ร่วมหาร {count} คน": "{count} people split costs",
   "ล่าสุด: {name}": "Latest: {name}",
   "ดูกลุ่มที่จบแล้ว": "See past groups",
+  "ซ่อนกลุ่มที่จบแล้ว": "Hide past groups",
   "นอกจากกลุ่มที่เปิดรับอยู่ ยังมีกลุ่มที่คนเต็มแล้ว จบแล้ว และกลุ่มส่วนตัวที่หารกันในหมู่เพื่อน กดที่แฟ้มเพื่อดู":
     "Beyond the groups open now, there are full, finished and private groups splitting among friends. Tap the folder to look.",
   กลุ่มส่วนตัว: "Private group",
