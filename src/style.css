@@ -14578,3 +14578,22 @@ textarea,
   .past-groups-stats { gap: 14px; flex-wrap: nowrap; }
   .past-groups-stats div:nth-child(3) { display: none; }
 }
+
+/* Grey one-line summary above the past-groups card */
+.past-groups-line {
+  margin: 24px 0 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
+  font-size: 13px; line-height: 1.5; color: var(--muted, #8a8f98); text-align: center;
+}
+.past-groups-line > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.past-groups-line-latest::before { content: "· "; }
+.past-groups-line-link {
+  flex-basis: 100%; background: none; border: 0; padding: 2px 0; cursor: pointer;
+  font: inherit; font-weight: 600; color: var(--blue, #2f5fc4);
+}
+.past-groups-line-link::after { content: " ›"; }
+.past-groups-line + .past-groups-showcase { margin-top: 14px; }
+@media (max-width: 760px) {
+  .past-groups-line { font-size: 12px; margin-top: 20px; }
+  .past-groups-line-latest { flex-basis: 100%; }
+  .past-groups-line-latest::before { content: ""; }
+}
