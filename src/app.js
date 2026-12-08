@@ -2039,7 +2039,13 @@ function wirePastGroupsToggle(mount) {
     const folderOpen = toggle.getAttribute("aria-expanded") === "true";
     if (pastGroupsRevealed) {
       card.hidden = false;
-      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Only scroll as far as needed for the card to sit just above the bottom tab bar.
+      requestAnimationFrame(() => {
+        const nav = document.querySelector(".bottom-nav");
+        const navTop = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().top : window.innerHeight;
+        const overflow = card.getBoundingClientRect().bottom + 16 - navTop;
+        if (overflow > 0) window.scrollBy({ top: overflow, behavior: "smooth" });
+      });
       if (!folderOpen) setTimeout(() => mount.querySelector(".gf-hit")?.click(), 150);
     } else {
       if (folderOpen) mount.querySelector(".gf-hit")?.click();
