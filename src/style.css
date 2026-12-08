@@ -14524,42 +14524,33 @@ textarea,
 .profile-dropdown-reload.is-spinning svg { animation: reload-spin 0.7s linear infinite; }
 @keyframes reload-spin { to { transform: rotate(360deg); } }
 
-/* Past groups: a dark glass-folder showcase under the open groups on /explore. */
-.past-groups-showcase {
-  margin-top: 48px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
-  align-items: center;
-  gap: 32px;
-  padding: 36px 40px;
-  border-radius: 28px;
-  color: #f4efe9;
-  background:
-    radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1.4px) 0 0 / 22px 22px,
-    radial-gradient(120% 90% at 85% 40%, #2a1512 0%, #0d0b0c 62%);
-  overflow: hidden;
+/* Past groups: one quiet grey line under the open groups on /explore; it unfolds a glass folder. */
+.past-groups-note { margin-top: 20px; }
+.past-groups-note summary {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px;
+  list-style: none; cursor: pointer; padding: 8px 0; text-align: center;
+  font-size: 13px; line-height: 1.5; color: var(--muted, #8a8f98);
 }
-.past-groups-eyebrow {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 13px; font-weight: 600; letter-spacing: 0.02em;
-  color: #ffb59a;
-}
-.past-groups-copy h2 { margin: 10px 0 8px; font-size: clamp(24px, 3vw, 32px); color: #fff; line-height: 1.25; }
-.past-groups-copy p { margin: 0; max-width: 44ch; color: rgba(244, 239, 233, 0.72); line-height: 1.6; }
-.past-groups-stats { display: flex; gap: 32px; margin: 24px 0 0; }
-.past-groups-stats div { margin: 0; }
-.past-groups-stats dt { font-size: 13px; color: rgba(244, 239, 233, 0.6); }
-.past-groups-stats dd { margin: 2px 0 0; font-size: 30px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.past-groups-note summary::-webkit-details-marker { display: none; }
+.past-groups-note-line { display: inline-flex; align-items: center; gap: 6px; }
+.past-groups-note-latest { opacity: 0.85; }
+.past-groups-note-latest::before { content: "· "; }
+.past-groups-note summary b { flex-basis: 100%; color: var(--blue, #2f5fc4); font-weight: 600; }
+.past-groups-note summary b::after { content: " ›"; }
+.past-groups-note[open] summary b::after { content: " ⌄"; }
+.past-groups-note summary:focus-visible { outline: 2px solid var(--blue, #2f5fc4); outline-offset: 4px; border-radius: 8px; }
 /* Top padding leaves room for the group cards to rise out of the folder when it opens. */
-.past-groups-folder { display: flex; justify-content: center; min-height: 340px; padding-top: 64px; }
+.past-groups-folder { display: flex; justify-content: center; padding: 40px 0 8px; }
 /* The folder ships with monospace meta text, which spaces Thai out; use the site font instead. */
 .past-groups-folder .gf-root { font-family: var(--font-base); }
-.past-groups-folder .gf-title { font-family: var(--font-heading); font-size: 20px; font-weight: 700; }
+.past-groups-folder .gf-title { font-family: var(--font-heading); font-size: 18px; font-weight: 700; }
 .past-groups-folder .gf-meta,
 .past-groups-folder .gf-sheet-meta { font-family: var(--font-base); letter-spacing: 0; }
-.past-groups-folder .gf-meta { font-size: 14px; font-weight: 600; color: #ffb59a; }
+.past-groups-folder .gf-meta { font-size: 13px; font-weight: 600; color: #ffb59a; }
 .past-groups-folder .gf-sheet-name { font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) {
-  .past-groups-showcase { grid-template-columns: 1fr; padding: 28px 20px; gap: 12px; text-align: left; }
-  .past-groups-folder { min-height: 300px; padding-top: 72px; }
+  .past-groups-note summary { font-size: 12px; }
+  .past-groups-note-latest::before { content: ""; }
+  .past-groups-note-latest { flex-basis: 100%; }
+  .past-groups-folder { padding-top: 34px; }
 }

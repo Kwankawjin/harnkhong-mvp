@@ -1993,21 +1993,18 @@ function groupShowcase() {
   };
 }
 function pastGroupsShowcase() {
-  const { total, members, privateCount } = groupShowcase();
+  const { total, members, groups } = groupShowcase();
   if (!total) return "";
-  return `<section class="past-groups-showcase" aria-labelledby="past-groups-heading">
-    <div class="past-groups-copy">
-      <span class="past-groups-eyebrow">${icon("shield", 16)} ${t("ผลงานที่ผ่านมา")}</span>
-      <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
-      <p>${t("นอกจากกลุ่มที่เปิดรับอยู่ ยังมีกลุ่มที่คนเต็มแล้ว จบแล้ว และกลุ่มส่วนตัวที่หารกันในหมู่เพื่อน กดที่แฟ้มเพื่อดู")}</p>
-      <dl class="past-groups-stats">
-        <div><dt>${t("กลุ่มที่เปิดแล้ว")}</dt><dd>${total.toLocaleString(locale)}</dd></div>
-        <div><dt>${t("สมาชิกที่ร่วมหาร")}</dt><dd>${members.toLocaleString(locale)}</dd></div>
-        ${privateCount ? `<div><dt>${t("กลุ่มส่วนตัว")}</dt><dd>${privateCount.toLocaleString(locale)}</dd></div>` : ""}
-      </dl>
-    </div>
+  // A single quiet line under the open groups; tapping it unfolds the folder of past groups in place.
+  const latest = groups.find((g) => g.name);
+  return `<details class="past-groups-note">
+    <summary>
+      <span class="past-groups-note-line">${icon("shield", 14)} ${t("เคยเปิดบน HarnKhong แล้ว {count} กลุ่ม", { count: total.toLocaleString(locale) })} · ${t("ร่วมหาร {count} คน", { count: members.toLocaleString(locale) })}</span>
+      ${latest ? `<span class="past-groups-note-latest">${t("ล่าสุด: {name}", { name: escape(latest.name) })}</span>` : ""}
+      <b>${t("ดูกลุ่มที่จบแล้ว")}</b>
+    </summary>
     <div class="past-groups-folder" id="past-groups-folder" aria-label="${t("กลุ่มที่ใช้มาแล้ว")}"></div>
-  </section>`;
+  </details>`;
 }
 function mountPastGroupsFolder() {
   const mount = document.querySelector("#past-groups-folder");
@@ -2036,7 +2033,7 @@ function mountPastGroupsFolder() {
         labelPlacement: "top-right",
         action: "none",
         files,
-        width: Math.min(340, mount.clientWidth || 340),
+        width: window.innerWidth <= 760 ? 210 : 260,
         onFileSelect: (file) => file.id && go(`/groups/${file.id}`),
       }),
     );
