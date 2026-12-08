@@ -14524,23 +14524,39 @@ textarea,
 .profile-dropdown-reload.is-spinning svg { animation: reload-spin 0.7s linear infinite; }
 @keyframes reload-spin { to { transform: rotate(360deg); } }
 
-/* Past groups: one quiet grey line under the open groups on /explore; it unfolds a glass folder. */
-.past-groups-note { margin-top: 20px; }
-.past-groups-note summary {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px;
-  list-style: none; cursor: pointer; padding: 8px 0; text-align: center;
-  font-size: 13px; line-height: 1.5; color: var(--muted, #8a8f98);
+/* Past groups: a compact dark card under the open groups on /explore, with the glass folder on the right. */
+.past-groups-showcase {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+  padding: 20px 28px 16px;
+  border-radius: 22px;
+  color: #f4efe9;
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1.4px) 0 0 / 22px 22px,
+    radial-gradient(120% 90% at 85% 40%, #2a1512 0%, #0d0b0c 62%);
+  overflow: hidden;
 }
-.past-groups-note summary::-webkit-details-marker { display: none; }
-.past-groups-note-line { display: inline-flex; align-items: center; gap: 6px; }
-.past-groups-note-latest { opacity: 0.85; }
-.past-groups-note-latest::before { content: "· "; }
-.past-groups-note summary b { flex-basis: 100%; color: var(--blue, #2f5fc4); font-weight: 600; }
-.past-groups-note summary b::after { content: " ›"; }
-.past-groups-note[open] summary b::after { content: " ⌄"; }
-.past-groups-note summary:focus-visible { outline: 2px solid var(--blue, #2f5fc4); outline-offset: 4px; border-radius: 8px; }
+.past-groups-copy { align-self: center; padding-bottom: 4px; }
+.past-groups-eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #ffb59a; }
+.past-groups-copy h2 { margin: 6px 0 0; font-size: clamp(19px, 2.2vw, 24px); color: #fff; line-height: 1.3; }
+.past-groups-stats { display: flex; gap: 24px; margin: 12px 0 0; }
+.past-groups-stats div { margin: 0; }
+.past-groups-stats dt { font-size: 12px; color: rgba(244, 239, 233, 0.6); }
+.past-groups-stats dd { margin: 0; font-size: 22px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.past-groups-toggle {
+  margin-top: 14px; padding: 8px 16px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; color: #fff;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.past-groups-toggle::after { content: " ›"; }
+.past-groups-toggle[aria-expanded="true"]::after { content: ""; }
+.past-groups-toggle:hover { background: rgba(255, 255, 255, 0.16); }
+.past-groups-toggle:focus-visible { outline: 2px solid #ffb59a; outline-offset: 2px; }
 /* Top padding leaves room for the group cards to rise out of the folder when it opens. */
-.past-groups-folder { display: flex; justify-content: center; padding: 40px 0 8px; }
+.past-groups-folder { display: flex; justify-content: center; padding-top: 36px; }
 /* The folder ships with monospace meta text, which spaces Thai out; use the site font instead. */
 .past-groups-folder .gf-root { font-family: var(--font-base); }
 .past-groups-folder .gf-title { font-family: var(--font-heading); font-size: 18px; font-weight: 700; }
@@ -14549,8 +14565,16 @@ textarea,
 .past-groups-folder .gf-meta { font-size: 13px; font-weight: 600; color: #ffb59a; }
 .past-groups-folder .gf-sheet-name { font-size: 13px; font-weight: 600; }
 @media (max-width: 760px) {
-  .past-groups-note summary { font-size: 12px; }
-  .past-groups-note-latest::before { content: ""; }
-  .past-groups-note-latest { flex-basis: 100%; }
-  .past-groups-folder { padding-top: 34px; }
+  .past-groups-showcase { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 16px 14px 12px 18px; border-radius: 18px; margin-top: 22px; }
+  .past-groups-copy h2 { font-size: 17px; }
+  .past-groups-stats { gap: 14px; flex-wrap: wrap; }
+  .past-groups-stats dt { font-size: 11px; }
+  .past-groups-stats dd { font-size: 19px; }
+  .past-groups-toggle { padding: 7px 12px; font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .past-groups-showcase { padding: 14px 10px 10px 16px; }
+  .past-groups-folder { padding-top: 24px; }
+  .past-groups-stats { gap: 14px; flex-wrap: nowrap; }
+  .past-groups-stats div:nth-child(3) { display: none; }
 }
