@@ -1992,6 +1992,8 @@ function groupShowcase() {
       }),
   };
 }
+// The dark card stays hidden until the grey line's link is tapped; remembered across re-renders.
+let pastGroupsRevealed = false;
 function pastGroupsShowcase() {
   const { total, members, privateCount, groups } = groupShowcase();
   if (!total) return "";
@@ -2001,9 +2003,9 @@ function pastGroupsShowcase() {
   return `<p class="past-groups-line">
     <span>${icon("shield", 14)} ${t("เคยเปิดบน HarnKhong แล้ว {count} กลุ่ม", { count: total.toLocaleString(locale) })} · ${t("ร่วมหาร {count} คน", { count: members.toLocaleString(locale) })}</span>
     ${latest ? `<span class="past-groups-line-latest">${t("ล่าสุด: {name}", { name: escape(latest.name) })}</span>` : ""}
-    <button type="button" class="past-groups-line-link" id="past-groups-line-link">${t("ดูกลุ่มที่จบแล้ว")}</button>
+    <button type="button" class="past-groups-line-link" id="past-groups-line-link" aria-controls="past-groups-card" aria-expanded="${pastGroupsRevealed}">${pastGroupsRevealed ? t("ซ่อนกลุ่มที่จบแล้ว") : t("ดูกลุ่มที่จบแล้ว")}</button>
   </p>
-  <section class="past-groups-showcase" aria-labelledby="past-groups-heading">
+  <section class="past-groups-showcase" id="past-groups-card" aria-labelledby="past-groups-heading"${pastGroupsRevealed ? "" : " hidden"}>
     <div class="past-groups-copy">
       <span class="past-groups-eyebrow">${icon("shield", 14)} ${t("ผลงานที่ผ่านมา")}</span>
       <h2 id="past-groups-heading">${t("กลุ่มที่เคยเปิดบน HarnKhong")}</h2>
@@ -2027,10 +2029,22 @@ function wirePastGroupsToggle(mount) {
     toggle.textContent = open ? t("ซ่อนกลุ่มที่จบแล้ว") : t("ดูกลุ่มที่จบแล้ว");
   };
   toggle.addEventListener("click", () => mount.querySelector(".gf-hit")?.click());
-  // The grey line's link scrolls to the card and opens the folder (never closes it).
-  document.querySelector("#past-groups-line-link")?.addEventListener("click", () => {
-    toggle.closest(".past-groups-showcase")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (toggle.getAttribute("aria-expanded") !== "true") mount.querySelector(".gf-hit")?.click();
+  // The grey line's link shows the card (and opens the folder) or hides it again.
+  const lineLink = document.querySelector("#past-groups-line-link");
+  const card = document.querySelector("#past-groups-card");
+  lineLink?.addEventListener("click", () => {
+    pastGroupsRevealed = !pastGroupsRevealed;
+    lineLink.setAttribute("aria-expanded", String(pastGroupsRevealed));
+    lineLink.textContent = pastGroupsRevealed ? t("ซ่อนกลุ่มที่จบแล้ว") : t("ดูกลุ่มที่จบแล้ว");
+    const folderOpen = toggle.getAttribute("aria-expanded") === "true";
+    if (pastGroupsRevealed) {
+      card.hidden = false;
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!folderOpen) setTimeout(() => mount.querySelector(".gf-hit")?.click(), 150);
+    } else {
+      if (folderOpen) mount.querySelector(".gf-hit")?.click();
+      card.hidden = true;
+    }
   });
   const watch = () => {
     const hit = mount.querySelector(".gf-hit");

@@ -14597,3 +14597,8 @@ textarea,
   .past-groups-line-latest { flex-basis: 100%; }
   .past-groups-line-latest::before { content: ""; }
 }
+.past-groups-showcase[hidden] { display: none; }
+.past-groups-line-link[aria-expanded="true"]::after { content: " ⌃"; }
+.past-groups-showcase:not([hidden]) { animation: past-groups-in 0.25s ease-out; }
+@keyframes past-groups-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .past-groups-showcase:not([hidden]) { animation: none; } }
