@@ -1,7 +1,6 @@
 import { withSupabase } from "npm:@supabase/server";
 import { corsHeaders } from "npm:@supabase/supabase-js@2.118.0/cors";
 
-const INITIAL_ADMINS = ["harnkhong@gmail.com", "asdwadwaa8@gmail.com"];
 const ALLOWED_ORIGINS = (Deno.env.get("ADMIN_ALLOWED_ORIGINS") || "")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 
@@ -20,32 +19,25 @@ function response(req: Request, body: unknown, status = 200) {
   });
 }
 
-function allowedEmails() {
-  const configured = (Deno.env.get("ADMIN_EMAILS") || "")
-    .split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
-  return new Set([...INITIAL_ADMINS, ...configured]);
-}
-
-async function authorize(ctx: any, allowBootstrap = false) {
-  const email = String(ctx.userClaims?.email || "").trim().toLowerCase();
+// Admin access comes only from app_metadata.role = "admin", read fresh from Auth on every call.
+// app_metadata can only be set server-side (Dashboard or service role), never by the user.
+// No email allowlist and no automatic promotion: an allowlist in a public repo let anyone who
+// pre-registered an admin's address become admin once that address got confirmed.
+// To add an admin: Dashboard → Authentication → Users → user → set app_metadata {"role":"admin"}.
+async function authorize(ctx: any) {
   const userId = String(ctx.userClaims?.sub || ctx.userClaims?.id || "");
-  if (!email || !userId || !allowedEmails().has(email)) {
+  if (!userId) throw Object.assign(new Error("ADMIN_NOT_ALLOWED"), { status: 403 });
+  const { data: { user }, error } = await ctx.supabaseAdmin.auth.admin.getUserById(userId);
+  if (error || !user || user.banned_until && new Date(user.banned_until) > new Date()) {
     throw Object.assign(new Error("ADMIN_NOT_ALLOWED"), { status: 403 });
   }
-  const { data: { user }, error } = await ctx.supabaseAdmin.auth.admin.getUserById(userId);
-  if (error || !user || user.email?.toLowerCase() !== email) {
+  if (user.app_metadata?.role !== "admin") {
     throw Object.assign(new Error("ADMIN_NOT_ALLOWED"), { status: 403 });
   }
   if (!user.email_confirmed_at) {
     throw Object.assign(new Error("ADMIN_EMAIL_UNCONFIRMED"), { status: 403 });
   }
-  if (user.app_metadata?.role === "admin") return { user, bootstrapped: false };
-  if (!allowBootstrap) throw Object.assign(new Error("ADMIN_NOT_ALLOWED"), { status: 403 });
-  const { data, error: updateError } = await ctx.supabaseAdmin.auth.admin.updateUserById(userId, {
-    app_metadata: { ...user.app_metadata, role: "admin" },
-  });
-  if (updateError || !data.user) throw Object.assign(new Error("ไม่สามารถกำหนดสิทธิ์ผู้ดูแลได้"), { status: 500 });
-  return { user: data.user, bootstrapped: true };
+  return { user, bootstrapped: false };
 }
 
 async function userIndex(client: any) {
@@ -245,7 +237,8 @@ async function handleAction(req: Request, ctx: any) {
   try { body = await req.json(); } catch { return response(req, { error: "Invalid request" }, 400); }
   const action = String(body.action || "");
   if (action === "bootstrap") {
-    const access = await authorize(ctx, true);
+    // Kept for the admin page's login check; it no longer grants anything.
+    const access = await authorize(ctx);
     return response(req, {
       ok: true,
       role: access.user.app_metadata?.role || "admin",
