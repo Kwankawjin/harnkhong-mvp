@@ -1579,14 +1579,14 @@ function groupCard(g) {
         .map((item) => escape(t(item)))
         .join(
           " · ",
-        )}${categories.length > 2 ? ` +${categories.length - 2}` : ""}</span><span class="opportunity-spots ${open ? "" : "is-closed"}">${open ? units ? U("เหลือ {count} ส่วน", "เหลือ {count} ชิ้น", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : sale ? t("ขายหมดแล้ว") : t("ปิดรับสมาชิก")}</span></div>
+        )}${categories.length > 2 ? ` +${categories.length - 2}` : ""}</span><span class="opportunity-spots ${open ? "" : "is-closed"}">${open ? units ? U("เหลือ {count} ส่วน", "เหลือ {count} ชิ้น", { count: remaining }) : remaining === 1 ? t("ว่าง 1 ที่สุดท้าย · เข้าได้เลย") : t("ว่าง {count} ที่ · เข้าได้เลย", { count: remaining }) : sale ? t("ขายหมดแล้ว") : t("ปิดรับสมาชิก")}</span></div>
       ${a(destination, `<h3>${escape(g.name)}</h3>`, "opportunity-title")}
       <p class="opportunity-group-name">${t("หมวดหมู่")}: ${escape(t(category))}</p>
       <div class="opportunity-price">${units ? `<div><small>${buyerView ? t("ยอดปัจจุบันของคุณ") : U("ราคาต่อ 1 ส่วน", "ราคาต่อชิ้น")}</small><strong>${money(buyerView ? now : sale ? g.costs.product : joinEstimate(g))} <span>${buyerView ? unitsLabel(g, state.user.id) : U("/ส่วน", "/ชิ้น")}</span></strong></div><div><small>${U("แบ่งเป็น", "ค่าส่ง")}</small><b>${sale ? money(g.costs.delivery) : t("{count} ส่วน", { count: g.capacity })}</b></div>` : `<div><small>${isMember ? t("ยอดปัจจุบันของคุณ") : open ? t("ถ้าคุณเข้าร่วมตอนนี้") : t("ประมาณต่อคนปัจจุบัน")}</small><strong>${money(now)} <span>${t("/คน")}</span></strong></div><div><small>${t("เมื่อครบ {count} คน", { count: g.capacity })}</small><b>${money(full)} ${t("/คน")}</b></div>`}</div>
       <div class="opportunity-members"><span>${icon("users", 17)} ${units ? U("จองแล้ว {count} / {capacity} ส่วน", "ขายแล้ว {count} / {capacity} ชิ้น", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</span><div class="opportunity-track" role="progressbar" aria-label="${t("ความคืบหน้า")}" aria-valuemin="0" aria-valuemax="${g.capacity}" aria-valuenow="${takenUnits(g)}"><span style="width:${(takenUnits(g) / g.capacity) * 100}%"></span></div></div>
       <p class="opportunity-leader">${icon("user", 16)} ${sale ? t("ผู้ขาย") : t("หัวหน้ากลุ่ม")}: ${escape(name(g.ownerId).replace(/\s*\(หัวหน้ากลุ่ม\)$/, ""))}</p>
-      <p class="opportunity-terms">${icon(g.payDay ? "clock" : "check", 16)} ${g.billing === "monthly" && g.payDay ? t("จ่ายทุกวันที่ {day} ของเดือน", { day: g.payDay }) : sale ? t("ขายผ่านตัวกลาง จ่ายแล้วได้ของจึงโอนให้ผู้ขาย") : t("ยืนยันยอดก่อนสั่งซื้อ")}</p>
-      <div class="opportunity-actions">${a(destination, sale ? (open && !isMember ? t("ดูสินค้า / ซื้อ") : t("ดูรายการขาย")) : open && !isMember ? t("ดูรายละเอียดกลุ่ม") : t("ดูกลุ่ม"), `button opportunity-view ${open && !isMember ? "primary" : "outline"}`)}${isMember && !sale && !inHistory(g) ? a(`/groups/${g.id}/chat`, `${icon("chat", 17)} ${t("แชทกลุ่ม")}`, "opportunity-chat") : ""}${open || isMember || g.ownerId === state.user?.id ? `<button type="button" class="opportunity-share" data-action="copy-link" data-id="${escape(g.id)}" aria-label="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 17)} ${t("ชวนเพื่อน")}</button>` : ""}</div>
+      <p class="opportunity-terms">${icon(g.payDay ? "clock" : "check", 16)} ${g.billing === "monthly" ? (g.payDay ? t("จ่ายทุกวันที่ {day} · พักเงินตัวกลางคุ้มครองตลอดรอบ", { day: g.payDay }) : t("รายเดือน · พักเงินตัวกลางคุ้มครองตลอดรอบ")) : sale ? t("ขายผ่านตัวกลาง จ่ายแล้วได้ของจึงโอนให้ผู้ขาย") : t("ยืนยันยอดก่อนสั่งซื้อ · พักเงินตัวกลาง")}</p>
+      <div class="opportunity-actions">${a(destination, sale ? (open && !isMember ? t("ดูสินค้า / ซื้อ") : t("ดูรายการขาย")) : open && !isMember ? t("เข้าร่วมเลย") : t("ดูกลุ่ม"), `button opportunity-view ${open && !isMember ? "primary" : "outline"}`)}${isMember && !sale && !inHistory(g) ? a(`/groups/${g.id}/chat`, `${icon("chat", 17)} ${t("แชทกลุ่ม")}`, "opportunity-chat") : ""}${open || isMember || g.ownerId === state.user?.id ? `<button type="button" class="opportunity-share" data-action="copy-link" data-id="${escape(g.id)}" aria-label="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 17)} ${t("ชวนเพื่อน")}</button>` : ""}</div>
     </div>
   </article>`;
 }
@@ -2221,7 +2221,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate }) 
     <div class="summary-actions">
       ${!isMember && !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : ""}
       ${isOwner && !cycle ? `<button class="button primary full summary-action-btn" data-action="start-cycle" data-id="${escape(id)}"><span>${t("เริ่มรอบแรก")}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
-      ${inCycle && !confirmed && cycle.status !== "closed" ? `<button class="button primary full summary-action-btn" data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${t("ยืนยันยอดเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
+      ${inCycle && !confirmed && cycle.status !== "closed" ? `<button class="button primary full summary-action-btn" data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${me === cycle.ownerId ? t("ยืนยันยอดเดือนนี้ {amount}", { amount: money(myAmount) }) : t("ยืนยันและโอนค่าเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
       ${confirmed ? `<div class="success-line">${icon("check", 18)} ${t("คุณยืนยันยอดรอบนี้แล้ว ยืนยันใหม่เมื่อขึ้นเดือนถัดไป")}</div>` : ""}
       ${confirmed && me !== cycle.ownerId && payment === "rejected" ? `<p class="summary-warning">${t(cyclePaymentLabel.rejected)}${cycle.rejections?.[me] ? `: ${escape(cycle.rejections[me])}` : ""}</p>` : ""}
       ${confirmed && me !== cycle.ownerId && (!payment || payment === "rejected") ? `<button class="button primary full summary-action-btn" data-action="open-cycle-pay" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${t("โอนค่าเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
@@ -2238,10 +2238,20 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate }) 
     </div></div>`;
   const history = (g.cycles || []).slice(0, -1).reverse().slice(0, 6)
     .map((c) => `<li><span>${t("รอบที่ {number}", { number: c.number })}</span><span>${shortDate(c.start)} – ${shortDate(c.end)}</span><b>${t(cycleStatusLabel[c.closedFrom] || "ปิดรอบแล้ว")}</b></li>`).join("");
+  const flowStep = !isMember ? 1 : payment === "verified" ? 3 : 2;
+  const cycleStepsBar = `<div class="checkout-steps" aria-label="${t("ขั้นตอนรอบรายเดือน")}"><span class="${flowStep >= 1 ? "active" : ""}">1 · ${t("เข้าตี้")}</span><i></i><span class="${flowStep >= 2 ? "active" : ""}">2 · ${t("โอน PromptPay")}</span><i></i><span class="${flowStep >= 3 ? "active" : ""}">3 · ${t("รับสิทธิ์ & คุ้มครอง")}</span></div>`;
+  const protectionBanner = cycle && inCycle && me !== cycle.ownerId && (payment === "verified" || payment === "reported")
+    ? softBox({
+        tone: "green",
+        icon: "check",
+        title: t("คุ้มครองรอบนี้ถึง {date}", { date: shortDate(cycle.end) }),
+        note: t("เงินอยู่ในกองกลางจนกว่าคุณจะยืนยันรับสิทธิ์ (หรือยืนยันอัตโนมัติใน {days} วันหลังส่งมอบหากไม่มีข้อพิพาท) หากใช้งานไม่ได้แจ้งปัญหาได้ทันที", { days: AUTO_RECEIPT_DAYS }),
+      })
+    : "";
   const panel = !cycle
-    ? `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบรายเดือน")}</span><h2 id="cycle-heading">${t("ยังไม่เริ่มรอบแรก")}</h2><p>${isOwner ? t("กดเริ่มรอบแรกเมื่อพร้อม สมาชิกที่อยู่ในกลุ่มตอนนั้นจะอยู่ในรอบแรก ที่นั่งว่างเจ้าของกลุ่มจ่ายแทน") : t("เจ้าของกลุ่มจะเริ่มรอบแรกเมื่อพร้อม แล้วทุกคนยืนยันยอดเดือนละครั้ง")}</p></section>`
-    : `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบที่ {number}", { number: cycle.number })}</span><h2 id="cycle-heading">${t(cycleStatusLabel[cycle.status])}</h2><p>${t("{start} ถึง {end} ยอดของรอบนี้ล็อกแล้ว คนเข้าหรือออกระหว่างรอบไม่ทำให้ยอดเปลี่ยน", { start: shortDate(cycle.start), end: shortDate(cycle.end) })}</p>
-      <div class="cycle-progress"><span>${t("ยืนยันแล้ว {done} / {count} คน", { done: Object.keys(cycle.confirmations).length, count: cycle.members.length })}</span><span>${t("ชำระแล้ว {done} / {count} คน", { done: cyclePayers(cycle).filter((id) => cycle.payments[id] === "verified").length, count: cyclePayers(cycle).length })}</span></div>${dueNotice(g)}
+    ? `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบรายเดือน")}</span><h2 id="cycle-heading">${t("ยังไม่เริ่มรอบแรก")}</h2>${cycleStepsBar}<p>${isOwner ? t("กดเริ่มรอบแรกเมื่อพร้อม สมาชิกที่อยู่ในกลุ่มตอนนั้นจะอยู่ในรอบแรก ที่นั่งว่างเจ้าของกลุ่มจ่ายแทน") : t("เจ้าของกลุ่มจะเริ่มรอบแรกเมื่อพร้อม แล้วทุกคนยืนยันและโอนในขั้นตอนเดียว")}</p></section>`
+    : `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบที่ {number}", { number: cycle.number })}</span><h2 id="cycle-heading">${t(cycleStatusLabel[cycle.status])}</h2>${cycleStepsBar}<p>${t("{start} ถึง {end} ยอดของรอบนี้ล็อกแล้ว คนเข้าหรือออกระหว่างรอบไม่ทำให้ยอดเปลี่ยน", { start: shortDate(cycle.start), end: shortDate(cycle.end) })}</p>
+      <div class="cycle-progress"><span>${t("ยืนยันแล้ว {done} / {count} คน", { done: Object.keys(cycle.confirmations).length, count: cycle.members.length })}</span><span>${t("ชำระแล้ว {done} / {count} คน", { done: cyclePayers(cycle).filter((id) => cycle.payments[id] === "verified").length, count: cyclePayers(cycle).length })}</span></div>${dueNotice(g)}${protectionBanner}
       ${confirmed && me === cycle.ownerId ? ownerCyclePayout(cycle, g) + (supabaseConfigured ? ownerShipPanel({ shippedAt: groupShipment(g, cycle.number), openDisputes: openDisputeCount(g, cycle.number), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}" data-cycle="${cycle.number}"` }) : "") : confirmed ? payment === "verified" ? `<p class="success-line">${icon("check", 18)} ${t("ชำระแล้ว")} ${money(myAmount)}</p>${receiptPanel({ state: receiptState({ received: Boolean(cycle.receipts?.[me]), shippedAt: groupShipment(g, cycle.number), dispute: myDispute(g, cycle.number) }), shippedAt: groupShipment(g, cycle.number), dispute: myDispute(g, cycle.number), confirmAction: "confirm-cycle-receipt", attrs: `data-id="${escape(id)}" data-cycle="${cycle.number}"`, shipLabel: "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" })}` : payment === "reported" ? `<p class="summary-warning">${t(cyclePaymentLabel.reported)} ${money(myAmount)}</p>` : "" : ""}
       ${cycleHistoryList(g)}
       ${history ? `<details class="cycle-history"><summary>${t("รอบที่ผ่านมา")}</summary><ul>${history}</ul></details>` : ""}
@@ -4762,9 +4772,9 @@ function render() {
   const unread = state.user ? unreadNoteCount() : 0;
   const nav = [
     ["/", "home", t("หน้าแรก")],
-    ["/explore", "search", t("หารของ")],
-    ["/requests", "tag", t("กำลังหากลุ่ม")],
-    ["/my-groups", "users", t("กลุ่มของฉัน")],
+    ["/explore", "search", t("หาตี้ว่าง")],
+    ["/my-groups", "users", t("ตี้ของฉัน")],
+    ["/requests", "tag", t("โพสต์หาตี้")],
     ["/chat", "chat", t("แชต")],
     ["/profile", "user", t("บัญชี")],
     ["/subscription", "sparkles", t("แพ็กเกจ")],
@@ -5942,11 +5952,7 @@ document.addEventListener("click", async (e) => {
         "google.demo@example.com",
         "Google Demo",
       );
-      if (user.address) finishAuth(user);
-      else {
-        tempSignupData = user;
-        setMockupStep(3, btn);
-      }
+      finishAuth(user);
     } else if (action === "supabase-google") {
       if (!supabaseConfigured || !googleAuthAvailable)
         throw Object.assign(new Error(), { code: "googleProviderDisabled" });
@@ -7296,11 +7302,7 @@ document.addEventListener("submit", async (e) => {
           await syncSupabaseSession(data.session);
         } else {
           const user = demoAccount(state.profiles, email);
-          if (user.address) finishAuth(user);
-          else {
-            tempSignupData = user;
-            setMockupStep(3, f);
-          }
+          finishAuth(user);
         }
       } else if (f.id === "mockup-reset-password-form") {
         const passwordEl = document.getElementById("mockup-reset-password");
@@ -7391,8 +7393,7 @@ document.addEventListener("submit", async (e) => {
           }
           await syncSupabaseSession(data.session);
         } else {
-          tempSignupData = demoAccount(state.profiles, email, name);
-          setMockupStep(3, f);
+          finishAuth(demoAccount(state.profiles, email, name));
         }
       } else if (f.id === "mockup-address-form") {
         const requiredFields = [
@@ -8377,13 +8378,8 @@ if (supabaseConfigured) {
         render();
         return result.snapshot;
       }
-      if (result.user && !result.user.address) {
-        tempSignupData = result.user;
-        mockupCurrentStep = 3;
-        authModalActive = true;
-        render();
-        return result.snapshot;
-      }
+      // Do not block digital/app-sharing users with a forced home address form on login.
+      // Address can still be added anytime in /profile or when checking out shipped goods.
       if (
         result.user &&
         (["/login", "/register"].includes(location.pathname) ||
