@@ -878,8 +878,8 @@ function renderPhoneMockup(initialStep = 1, isModal = true) {
   const input = (id, label, type = "text", extra = "") =>
     `<label>${label}<span class="auth-input"><input id="${id}" type="${type}" required ${extra}/>${type === "password" ? `<button type="button" data-action="toggle-mockup-pw" data-target="${id}" aria-label="${t("แสดงหรือซ่อนรหัสผ่าน")}">${icon("eye", 17)}</button>` : ""}</span></label>`;
   const google = supabaseConfigured
-    ? `${googleAuthAvailable ? `<button type="button" class="button google-button full" data-action="supabase-google"><b aria-hidden="true">G</b> ${t("ดำเนินการด้วย Google")}</button>` : `<button type="button" class="button google-button full" disabled><b aria-hidden="true">G</b> ${t("ยังไม่ได้เปิดใช้ Google OAuth")}</button>`}<div class="auth-divider"><span>${t("หรือใช้อีเมล")}</span></div>`
-    : `<button type="button" class="button google-button full" data-action="mockup-social" data-provider="Google"><b aria-hidden="true">G</b> ${t("ดำเนินการด้วย Google (จำลอง)")}</button><div class="auth-divider"><span>${t("หรือใช้อีเมล")}</span></div>`;
+    ? `${googleAuthAvailable ? `<button type="button" class="button google-button full" data-action="supabase-google"><b aria-hidden="true">G</b> ${t("เข้าด้วย Google ใน 1 คลิก (แนะนำ)")}</button>` : `<button type="button" class="button google-button full" disabled><b aria-hidden="true">G</b> ${t("ยังไม่ได้เปิดใช้ Google OAuth")}</button>`}<div class="auth-divider"><span>${t("หรือใช้อีเมล")}</span></div>`
+    : `<button type="button" class="button google-button full" data-action="mockup-social" data-provider="Google"><b aria-hidden="true">G</b> ${t("เข้าด้วย Google ใน 1 คลิก (เดโม)")}</button><div class="auth-divider"><span>${t("หรือใช้อีเมล")}</span></div>`;
   const addressFields = [
     ["house-no", "บ้านเลขที่", true],
     ["village-no", "หมู่", false],
@@ -893,7 +893,7 @@ function renderPhoneMockup(initialStep = 1, isModal = true) {
   ];
   return `<div class="auth-switch ${step !== 1 ? "is-signup" : ""}">
     ${isModal ? `<button class="dialog-close" type="button" data-action="close-auth" aria-label="${t("ปิดหน้าต่าง")}">✕</button>` : ""}
-    <aside class="auth-welcome"><span class="auth-wordmark">Harn<span>Khong</span></span><div><h2>${t("หารของด้วยกัน")}</h2><p>${t("เลือกสินค้า สร้างกลุ่ม แล้วชวนเพื่อนมาหาร")}</p><span class="auth-welcome-line"></span><p>${t(supabaseConfigured ? "ยืนยันตัวตนด้วย Supabase Auth" : "บัญชีทดลอง · ไม่มีการยืนยันตัวตนจริง")}</p></div><span>${t("เริ่มได้จากการเลือกสินค้า")}</span></aside>
+    <aside class="auth-welcome"><span class="auth-wordmark">Harn<span>Khong</span></span><div><h2>${t("หารของด้วยกัน")}</h2><p>${t("หารแอปและสินค้าแบบพักเงินตัวกลาง ไม่ต้องเสี่ยงโดนเท")}</p><span class="auth-welcome-line"></span><p>${t(supabaseConfigured ? "ยืนยันตัวตนด้วย Supabase Auth" : "บัญชีทดลอง · ไม่มีการยืนยันตัวตนจริง")}</p></div><span>${t("เข้าตี้ได้ทันทีไม่ต้องกรอกที่อยู่")}</span></aside>
     <div class="auth-forms">
       <section class="mockup-screen ${step === 1 ? "active" : ""}" ${step !== 1 ? "hidden" : ""}>
         <h2 tabindex="-1">${t("ยินดีต้อนรับกลับ")}</h2><p>${t(supabaseConfigured ? "เข้าสู่ระบบเพื่อไปต่อกับกลุ่มของคุณ" : "เข้าสู่ระบบเดโมเพื่อไปต่อกับกลุ่มของคุณ")}</p>${google}
@@ -904,17 +904,17 @@ function renderPhoneMockup(initialStep = 1, isModal = true) {
         </form>${supabaseConfigured ? `<button type="button" class="auth-forgot-password" data-action="request-password-reset">${t("ลืมรหัสผ่าน? ตั้งรหัสผ่านทางอีเมล")}</button>` : ""}<p class="auth-switch-prompt">${t("ยังไม่มีบัญชี?")} <button type="button" data-action="mockup-step" data-step="2">${t("สมัครสมาชิก")}</button></p>
       </section>
       <section class="mockup-screen ${step === 2 ? "active" : ""}" ${step !== 2 ? "hidden" : ""}>
-        <h2 tabindex="-1">${t("สร้างบัญชีของคุณ")}</h2><p>${t(supabaseConfigured ? "สมัครแล้วตรวจอีเมลเพื่อยืนยันบัญชี" : "สมัครเสร็จแล้วไปกรอกที่อยู่สำหรับเดโม")}</p>${google}
+        <h2 tabindex="-1">${t("สร้างบัญชีของคุณ")}</h2><p>${t(supabaseConfigured ? "เข้าด้วย Google ได้ทันที หรือสมัครด้วยอีเมล" : "สมัครเสร็จแล้วเข้าตี้ได้ทันที ไม่ต้องกรอกที่อยู่")}</p>${google}
         <form id="mockup-signup-form" class="auth-form" novalidate>
           ${input("mockup-signup-name", t("ชื่อ"), "text", 'autocomplete="name" maxlength="70"')}
           ${input("mockup-signup-email", t("อีเมล"), "email", 'autocomplete="email" maxlength="254"')}
           ${input("mockup-signup-pw", t("รหัสผ่าน"), "password", 'autocomplete="new-password" minlength="4"')}
           ${input("mockup-signup-confirm-pw", t("ยืนยันรหัสผ่าน"), "password", 'autocomplete="new-password"')}
-          <button class="button primary full" type="submit">${t("ต่อไป (กรอกที่อยู่)")} ${icon("arrow", 18)}</button>
+          <button class="button primary full" type="submit">${t("สมัครสมาชิกและเริ่มใช้งาน")} ${icon("arrow", 18)}</button>
         </form><p class="auth-switch-prompt">${t("มีบัญชีอยู่แล้ว?")} <button type="button" data-action="mockup-step" data-step="1">${t("เข้าสู่ระบบ")}</button></p>
       </section>
       <section class="mockup-screen ${step === 3 ? "active" : ""}" ${step !== 3 ? "hidden" : ""}>
-        <small>${t("ขั้นตอนที่ 2 จาก 2")}</small><h2 tabindex="-1">${t("กรอกที่อยู่")}</h2><p>${t(supabaseConfigured ? "ที่อยู่ส่วนนี้เห็นได้เฉพาะคุณ" : "ใช้ข้อมูลตัวอย่างเท่านั้น ข้อมูลบันทึกในเบราว์เซอร์นี้")}</p>
+        <small>${t("ไม่บังคับสำหรับกลุ่มหารแอป")}</small><h2 tabindex="-1">${t("กรอกที่อยู่")}</h2><p>${t(supabaseConfigured ? "ที่อยู่ส่วนนี้เห็นได้เฉพาะคุณ ใช้เมื่อสั่งสินค้าที่มีจัดส่งเท่านั้น" : "ใช้ข้อมูลตัวอย่างเท่านั้น ข้อมูลบันทึกในเบราว์เซอร์นี้")}</p>
         <form id="mockup-address-form" class="auth-form" novalidate><div class="form-grid">${addressFields.map(([id, label, required]) => `<label>${t(label)}<input id="mockup-${id}" ${required ? "required" : ""} ${id === "phone" ? 'type="tel" maxlength="12" pattern="[0-9 -]{9,12}" autocomplete="tel"' : id === "postal-code" ? 'inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code"' : 'maxlength="100"'}/></label>`).join("")}</div>${supabaseConfigured ? "" : `<label>${t("เลขบัตรประชาชน (ไม่บังคับ ใช้ข้อมูลจำลองเท่านั้น)")}<input id="mockup-id-card" maxlength="17" inputmode="numeric" autocomplete="off"/></label>`}<button class="button primary full" type="submit">${t("ยืนยันข้อมูล")}</button><button class="button subtle full" type="button" data-action="mockup-step" data-step="2">${t("กลับไปแก้ข้อมูลบัญชี")}</button></form>
 
       </section>
@@ -936,12 +936,6 @@ function requireAuth(path) {
     sessionStorage.setItem("harn-return", path);
     return false;
   }
-  if (supabaseConfigured && !state.user.address) {
-    sessionStorage.setItem("harn-return", path);
-    tempSignupData = state.user;
-    mockupCurrentStep = 3;
-    return false;
-  }
   return true;
 }
 
@@ -957,7 +951,7 @@ function authRequiredView(
         <p>${escape(desc)}</p>
       </div>
       <div class="auth-page-wrapper" style="padding-top:0;">
-        ${renderPhoneMockup(supabaseConfigured && state.user && !state.user.address ? 3 : 1, false)}
+        ${renderPhoneMockup(1, false)}
       </div>
       <div class="auth-return-center">
         <a href="/" data-link class="auth-return-link">← ${t("กลับสู่หน้าหลัก HarnKhong")}</a>
@@ -1267,8 +1261,9 @@ function checkoutSlipField() {
   return `<div class="checkout-slip"><label class="checkout-slip-file">${icon("copy", 16)}<span data-payment-slip-status>${supabaseConfigured ? t("แนบสลิป (JPG, PNG, WebP ไม่เกิน 8 MB)") : t("แนบสลิป (ไม่บังคับในโหมดเดโม)")}</span><input type="file" accept="image/jpeg,image/png,image/webp" data-payment-slip-input/></label><label class="checkout-slip-time"><small>${t("เวลาที่โอน")}</small><input type="datetime-local" data-payment-transfer-time value="${localNow}"/></label></div>`;
 }
 /** Upload a slip for the current group revision and file it for admin review. */
-async function reportGroupSlip(id, revision, file, transferredAt) {
-  const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[file.type];
+async function reportGroupSlip(id, revision, rawFile, transferredAt) {
+  const file = await compressSlipImage(rawFile);
+  const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[file.type] || "jpg";
   const slipPath = `${state.user.id}/${id}/${revision}/${crypto.randomUUID()}.${extension}`;
   const { error: uploadError } = await supabase.storage.from("group-payment-slips").upload(slipPath, file, {
     cacheControl: "3600", upsert: false, contentType: file.type,
@@ -1279,6 +1274,31 @@ async function reportGroupSlip(id, revision, file, transferredAt) {
   } catch (error) {
     await supabase.storage.from("group-payment-slips").remove([slipPath]);
     throw error;
+  }
+}
+async function compressSlipImage(file, maxWidth = 1200, quality = 0.72) {
+  if (!file || typeof document === "undefined" || typeof createImageBitmap === "undefined")
+    return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    const baseName = String(file.name || "slip").replace(/\.[^.]+$/, "");
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
   }
 }
 function slipFromPanel(panel, { required }) {
@@ -1305,14 +1325,21 @@ function shareApprovalDialog(amount, g, p, cycle = null) {
     [t("จังหวัด"), addr.province],
     [t("รหัสไปรษณีย์"), addr.postalCode],
   ].filter(([, value]) => String(value || "").trim());
-  const isDigitalProduct = p?.productDetails?.type === "digital";
+  const isDigitalProduct =
+    p?.productDetails?.type === "digital" ||
+    g.billing === "monthly" ||
+    (g.category || p?.category) === "แอปพลิเคชันและเว็บไซต์" ||
+    (g.category || p?.category) === "สินค้าดิจิทัล";
   const coverImage = isDigitalProduct
     ? p?.images?.[0] || p?.image
     : p?.images?.[0] || p?.image || g?.images?.[0];
   const itemImage = coverImage
     ? `<img src="${escape(coverImage)}" alt="${escape(p?.title || g.name)}"/>`
     : `<div class="checkout-product-art ${isDigitalProduct ? "is-digital" : ""}">${art({ ...p, category: g.category || p?.category })}</div>`;
-  return `<dialog id="share-approval-dialog" class="payment-dialog share-approval-dialog" aria-labelledby="share-approval-title"><div class="checkout-page-head"><div><h2 id="share-approval-title">${cycle ? t("ชำระค่าเดือนนี้ (หารของ)") : t("สั่งซื้อ (หารของ)")}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิดหน้าต่าง")}">✕</button></div><div class="checkout-steps"><span class="active">1 · ${t("ตรวจสอบข้อมูล")}</span><i></i><span class="active">2 · ${t("ยืนยันยอด")}</span><i></i><span>3 · ${t("เสร็จสิ้น")}</span></div><div class="checkout-layout"><div class="checkout-info-column"><section class="checkout-panel"><h3>${icon("map-pin", 20)} ${t("ที่อยู่ในการจัดส่ง")}</h3><div class="checkout-address"><div class="checkout-address-contact"><strong>${escape(state.user?.name || "—")}</strong><span>${escape(addr.phone || "—")}</span></div>${addressParts.length ? `<div class="checkout-address-details">${addressParts.map(([label, value]) => `<span><small>${escape(label)}</small><b>${escape(value)}</b></span>`).join("")}</div>` : `<p>${t("ยังไม่ได้ระบุที่อยู่")}</p>`}</div></section><section class="checkout-panel"><h3>${icon("package", 20)} ${t("รายละเอียดสินค้า")}</h3><div class="checkout-product">${itemImage}<div><strong>${escape(p?.title || g.name)}</strong><span>${t("กลุ่มหาร")}: ${escape(g.name)}</span><span>${cycle ? t("รอบที่ {number}: {start} ถึง {end}", { number: cycle.number, start: shortDate(cycle.start), end: shortDate(cycle.end) }) : escape(p?.description || t("สินค้าในกลุ่มหารของ"))}</span></div><b>${money(amount)}</b></div></section><section class="checkout-panel checkout-note"><h3>${icon("edit", 20)} ${t("หมายเหตุถึงผู้จัดกลุ่ม")}</h3><textarea maxlength="200" placeholder="${t("เช่น สีที่ต้องการ / รายละเอียดเพิ่มเติม...")}" aria-label="${t("หมายเหตุถึงผู้จัดกลุ่ม")}"></textarea><small>0 / 200</small></section></div><section class="checkout-panel checkout-pay-panel"><h3>${icon("package", 22)} ${t("ชำระเงิน")}</h3><p>${t("สแกน QR เพื่อชำระเงิน")}</p><div class="checkout-qr-row bank-transfer-qr-row share-approval-bank-qr"><div class="bank-payment-qr-frame"><img src="${BANK_PAYMENT_QR_SRC}" alt="${t("QR สำหรับโอนเงินเข้าบัญชี")}"/></div><div class="checkout-bank"><strong>${t("QR บัญชีรับเงิน")}</strong><span>${t("ชื่อบัญชีรับโอน")}</span><b>${BANK_PAYMENT_RECIPIENT}</b><small>${t("ยอดส่วนของคุณ")}: ${money(amount)}</small></div></div><div class="checkout-amount"><span>${t("ยอดชำระ")} (${t("ส่วนของคุณ")})</span><strong>${money(amount)}</strong></div><p class="checkout-payment-report-note">${t("หลังโอนเงินจริงแล้ว แนบสลิปแล้วกดปุ่มด้านล่างเพื่อแจ้งแอดมินตรวจยอด")}</p>${checkoutSlipField()}<button class="button primary full" type="button" data-action="${cycle ? "confirm-cycle-amount" : "confirm-share-amount"}" data-slip-submit data-id="${escape(g.id)}" ${cycle ? `data-cycle="${Number(cycle.number)}"` : `data-revision="${Number(g.revision)}"`} ${supabaseConfigured ? "disabled" : ""}>${t("โอนแล้ว แจ้งแอดมินตรวจยอด")}</button></section></div></dialog>`;
+  const addressOrProtectionPanel = isDigitalProduct
+    ? `<section class="checkout-panel"><h3>${icon("shield", 20)} ${t("กติกาพักเงิน & คุ้มครองผู้ร่วมตี้")}</h3><ul class="checkout-protection-list"><li>${t("1. เงินโอนเข้ากองกลางตัวกลาง ไม่ได้โอนตรงให้หัวตี้ทันที")}</li><li>${t("2. หัวตี้จะได้รับเงินเมื่อคุณยืนยันรับสิทธิ์ (หรือครบ {days} วันโดยไม่มีข้อพิพาท)", { days: AUTO_RECEIPT_DAYS })}</li><li>${t("3. หากเข้าใช้งานไม่ได้หรือมีปัญหา กดแจ้งข้อพิพาทในหน้ากลุ่มได้ทันที")}</li></ul></section>`
+    : `<section class="checkout-panel"><h3>${icon("map-pin", 20)} ${t("ที่อยู่ในการจัดส่ง")}</h3><div class="checkout-address"><div class="checkout-address-contact"><strong>${escape(state.user?.name || "—")}</strong><span>${escape(addr.phone || "—")}</span></div>${addressParts.length ? `<div class="checkout-address-details">${addressParts.map(([label, value]) => `<span><small>${escape(label)}</small><b>${escape(value)}</b></span>`).join("")}</div>` : `<p>${t("ยังไม่ได้ระบุที่อยู่")}</p>`}</div></section>`;
+  return `<dialog id="share-approval-dialog" class="payment-dialog share-approval-dialog" aria-labelledby="share-approval-title"><div class="checkout-page-head"><div><h2 id="share-approval-title">${cycle ? t("ชำระค่าเดือนนี้ (หารของ)") : t("สั่งซื้อ (หารของ)")}</h2></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิดหน้าต่าง")}">✕</button></div><div class="checkout-steps"><span class="active">1 · ${t("เข้าตี้")}</span><i></i><span class="active">2 · ${t("โอน PromptPay")}</span><i></i><span>3 · ${t("รับสิทธิ์ & คุ้มครอง")}</span></div><div class="checkout-layout"><div class="checkout-info-column">${addressOrProtectionPanel}<section class="checkout-panel"><h3>${icon("package", 20)} ${t("รายละเอียดสินค้า")}</h3><div class="checkout-product">${itemImage}<div><strong>${escape(p?.title || g.name)}</strong><span>${t("กลุ่มหาร")}: ${escape(g.name)}</span><span>${cycle ? t("รอบที่ {number}: {start} ถึง {end}", { number: cycle.number, start: shortDate(cycle.start), end: shortDate(cycle.end) }) : escape(p?.description || t("สินค้าในกลุ่มหารของ"))}</span></div><b>${money(amount)}</b></div></section><section class="checkout-panel checkout-note"><h3>${icon("edit", 20)} ${t("หมายเหตุถึงผู้จัดกลุ่ม")}</h3><textarea maxlength="200" placeholder="${t("เช่น อีเมลรับคำเชิญ / รายละเอียดเพิ่มเติม...")}" aria-label="${t("หมายเหตุถึงผู้จัดกลุ่ม")}"></textarea><small>0 / 200</small></section></div><section class="checkout-panel checkout-pay-panel"><h3>${icon("package", 22)} ${t("ชำระเงิน")}</h3><p>${t("สแกน QR เพื่อชำระเงิน")}</p><div class="checkout-qr-row bank-transfer-qr-row share-approval-bank-qr"><div class="bank-payment-qr-frame"><img src="${BANK_PAYMENT_QR_SRC}" alt="${t("QR สำหรับโอนเงินเข้าบัญชี")}"/></div><div class="checkout-bank"><strong>${t("QR บัญชีรับเงิน")}</strong><span>${t("ชื่อบัญชีรับโอน")}</span><b>${BANK_PAYMENT_RECIPIENT}</b><small>${t("ยอดส่วนของคุณ")}: ${money(amount)}</small></div></div><div class="checkout-amount"><span>${t("ยอดชำระ")} (${t("ส่วนของคุณ")})</span><strong>${money(amount)}</strong></div><p class="checkout-payment-report-note">${t("หลังโอนเงินจริงแล้ว แนบสลิป (ระบบย่อขนาดให้อัตโนมัติ) แล้วกดปุ่มด้านล่าง")}</p>${checkoutSlipField()}<button class="button primary full" type="button" data-action="${cycle ? "confirm-cycle-amount" : "confirm-share-amount"}" data-slip-submit data-id="${escape(g.id)}" ${cycle ? `data-cycle="${Number(cycle.number)}"` : `data-revision="${Number(g.revision)}"`} ${supabaseConfigured ? "disabled" : ""}>${t("โอนแล้ว แจ้งแอดมินตรวจยอด")}</button></section></div></dialog>`;
 }
 function demoApprovalPage(success = false) {
   const params = new URLSearchParams(location.search),
@@ -1579,14 +1606,14 @@ function groupCard(g) {
         .map((item) => escape(t(item)))
         .join(
           " · ",
-        )}${categories.length > 2 ? ` +${categories.length - 2}` : ""}</span><span class="opportunity-spots ${open ? "" : "is-closed"}">${open ? units ? U("เหลือ {count} ส่วน", "เหลือ {count} ชิ้น", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : sale ? t("ขายหมดแล้ว") : t("ปิดรับสมาชิก")}</span></div>
+        )}${categories.length > 2 ? ` +${categories.length - 2}` : ""}</span><span class="opportunity-spots ${open ? "" : "is-closed"}">${open ? units ? U("เหลือ {count} ส่วน", "เหลือ {count} ชิ้น", { count: remaining }) : remaining === 1 ? t("ว่าง 1 ที่สุดท้าย · เข้าได้เลย") : t("ว่าง {count} ที่ · เข้าได้เลย", { count: remaining }) : sale ? t("ขายหมดแล้ว") : t("ปิดรับสมาชิก")}</span></div>
       ${a(destination, `<h3>${escape(g.name)}</h3>`, "opportunity-title")}
       <p class="opportunity-group-name">${t("หมวดหมู่")}: ${escape(t(category))}</p>
       <div class="opportunity-price">${units ? `<div><small>${buyerView ? t("ยอดปัจจุบันของคุณ") : U("ราคาต่อ 1 ส่วน", "ราคาต่อชิ้น")}</small><strong>${money(buyerView ? now : sale ? g.costs.product : joinEstimate(g))} <span>${buyerView ? unitsLabel(g, state.user.id) : U("/ส่วน", "/ชิ้น")}</span></strong></div><div><small>${U("แบ่งเป็น", "ค่าส่ง")}</small><b>${sale ? money(g.costs.delivery) : t("{count} ส่วน", { count: g.capacity })}</b></div>` : `<div><small>${isMember ? t("ยอดปัจจุบันของคุณ") : open ? t("ถ้าคุณเข้าร่วมตอนนี้") : t("ประมาณต่อคนปัจจุบัน")}</small><strong>${money(now)} <span>${t("/คน")}</span></strong></div><div><small>${t("เมื่อครบ {count} คน", { count: g.capacity })}</small><b>${money(full)} ${t("/คน")}</b></div>`}</div>
       <div class="opportunity-members"><span>${icon("users", 17)} ${units ? U("จองแล้ว {count} / {capacity} ส่วน", "ขายแล้ว {count} / {capacity} ชิ้น", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</span><div class="opportunity-track" role="progressbar" aria-label="${t("ความคืบหน้า")}" aria-valuemin="0" aria-valuemax="${g.capacity}" aria-valuenow="${takenUnits(g)}"><span style="width:${(takenUnits(g) / g.capacity) * 100}%"></span></div></div>
-      <p class="opportunity-leader">${icon("user", 16)} ${sale ? t("ผู้ขาย") : t("หัวหน้ากลุ่ม")}: ${escape(name(g.ownerId).replace(/\s*\(หัวหน้ากลุ่ม\)$/, ""))}</p>
-      <p class="opportunity-terms">${icon(g.payDay ? "clock" : "check", 16)} ${g.billing === "monthly" && g.payDay ? t("จ่ายทุกวันที่ {day} ของเดือน", { day: g.payDay }) : sale ? t("ขายผ่านตัวกลาง จ่ายแล้วได้ของจึงโอนให้ผู้ขาย") : t("ยืนยันยอดก่อนสั่งซื้อ")}</p>
-      <div class="opportunity-actions">${a(destination, sale ? (open && !isMember ? t("ดูสินค้า / ซื้อ") : t("ดูรายการขาย")) : open && !isMember ? t("ดูรายละเอียดกลุ่ม") : t("ดูกลุ่ม"), `button opportunity-view ${open && !isMember ? "primary" : "outline"}`)}${isMember && !sale && !inHistory(g) ? a(`/groups/${g.id}/chat`, `${icon("chat", 17)} ${t("แชทกลุ่ม")}`, "opportunity-chat") : ""}${open || isMember || g.ownerId === state.user?.id ? `<button type="button" class="opportunity-share" data-action="copy-link" data-id="${escape(g.id)}" aria-label="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 17)} ${t("ชวนเพื่อน")}</button>` : ""}</div>
+      <p class="opportunity-leader">${icon("user", 16)} ${sale ? t("ผู้ขาย") : t("หัวหน้ากลุ่ม")}: ${escape(name(g.ownerId).replace(/\s*\(หัวหน้ากลุ่ม\)$/, ""))}${(() => { const done = state.groups.filter((x) => x.ownerId === g.ownerId).reduce((sum, x) => sum + (x.cycles || []).filter((c) => c.status === "paid" || c.status === "closed").length, 0); return done > 0 ? ` · ${t("ปิดรอบสำเร็จ {count} รอบ", { count: done })}` : ""; })()}</p>
+      <p class="opportunity-terms">${icon(g.payDay ? "clock" : "check", 16)} ${g.billing === "monthly" ? (g.payDay ? t("จ่ายทุกวันที่ {day} · พักเงินตัวกลางคุ้มครองตลอดรอบ", { day: g.payDay }) : t("รายเดือน · พักเงินตัวกลางคุ้มครองตลอดรอบ")) : sale ? t("ขายผ่านตัวกลาง จ่ายแล้วได้ของจึงโอนให้ผู้ขาย") : t("ยืนยันยอดก่อนสั่งซื้อ · พักเงินตัวกลาง")}</p>
+      <div class="opportunity-actions">${a(destination, sale ? (open && !isMember ? t("ดูสินค้า / ซื้อ") : t("ดูรายการขาย")) : open && !isMember ? t("เข้าร่วมเลย") : t("ดูกลุ่ม"), `button opportunity-view ${open && !isMember ? "primary" : "outline"}`)}${isMember && !sale && !inHistory(g) ? a(`/groups/${g.id}/chat`, `${icon("chat", 17)} ${t("แชทกลุ่ม")}`, "opportunity-chat") : ""}${open || isMember || g.ownerId === state.user?.id ? `<button type="button" class="opportunity-share" data-action="copy-link" data-id="${escape(g.id)}" aria-label="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 17)} ${t("ชวนเพื่อน")}</button>` : ""}</div>
     </div>
   </article>`;
 }
@@ -1645,16 +1672,22 @@ function joinGroupLocally(id) {
   return g;
 }
 function home() {
-  const activeGroups = state.groups.filter(
-    (g) =>
-      g.visibility === "public" &&
-      g.status !== "cancelled" &&
-      !g.closedAt &&
-      !g.orderId &&
-      !groupFull(g),
-  );
+  const isAppOrMonthly = (g) =>
+    g.billing === "monthly" ||
+    (g.category || listing(g.listingId)?.category) === "แอปพลิเคชันและเว็บไซต์";
+  const activeGroups = state.groups
+    .filter(
+      (g) =>
+        g.visibility === "public" &&
+        g.status !== "cancelled" &&
+        !g.closedAt &&
+        !g.orderId &&
+        !groupFull(g),
+    )
+    .sort((a, b) => Number(isAppOrMonthly(b)) - Number(isAppOrMonthly(a)));
   const groupFilters = [
     ["ทั้งหมด", "ทั้งหมด"],
+    ["แอป / สตรีมมิ่ง", "แอปพลิเคชันและเว็บไซต์"],
     ["อุปกรณ์ไอที", "อุปกรณ์อิเล็กทรอนิกส์และไอที"],
     ["เครื่องสำอาง", "เครื่องสำอางและความงาม"],
     ["เสื้อผ้า", "เสื้อผ้าและแฟชั่น"],
@@ -1663,7 +1696,7 @@ function home() {
     ["อื่น ๆ", "อื่น ๆ (ระบุชื่อเอง)"],
   ];
   const headlines = [
-    t("สินค้าเป็นกลุ่ม"),
+    t("แอปพรีเมียมรายเดือน"),
     t("ค่าสินค้าเป็นรายคน"),
     t("ซื้อของกับเพื่อน"),
   ];
@@ -1703,10 +1736,10 @@ function home() {
     <section class="hero home-hero" data-reveal-kind="hero">
       <div class="hero-text">
         <h1><span class="sr-only" data-headline-accessible>${t("หาร")} ${currentHeadline}</span><span class="dynamic-headline headline-loop" aria-hidden="true" data-text-loop="${escape(JSON.stringify(headlines))}" data-static-text="${t("หาร")}"><span class="hero-headline-static">${t("หาร")}</span><span class="headline-rotator-slot"><span class="headline-rotator-measure">${widestHeadline}</span><span class="headline-rotator-window"><span class="headline-rotator-highlight"></span><span class="headline-rotator-current">${currentHeadline}</span><span class="headline-rotator-cursor"></span></span></span></span></h1>
-        <p>${t("ชวนเพื่อนหารค่าสินค้าหรือแพ็กเกจ ดูส่วนแบ่งและค่าส่งของแต่ละคนก่อนยืนยัน")}</p>
-        <form class="hero-search" id="search-form"><span>${icon("search", 20)}</span><input name="q" placeholder="${t("ค้นหาแอป, เสื้อผ้า, เครื่องสำอาง, อาหาร...")}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}"/><button type="submit">${t("ค้นหา")}</button></form>
+        <p>${t("หาร YouTube, Spotify, Netflix, Canva หรือสินค้าเป็นกลุ่มแบบพักเงินตัวกลาง เห็นยอดชัดก่อนโอน ไม่ต้องเสี่ยงโดนเท")}</p>
+        <form class="hero-search" id="search-form"><span>${icon("search", 20)}</span><input name="q" placeholder="${t("ค้นหา YouTube, Spotify, Netflix, Canva หรือสินค้า...")}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}"/><button type="submit">${t("ค้นหา")}</button></form>
         <div class="hero-quick-tags"><span>${t("ค้นหายอดนิยม:")}</span><button type="button" class="hero-tag" data-action="quick-search" data-category="แอปพลิเคชันและเว็บไซต์" data-query="แอปพลิเคชันและเว็บไซต์">${t("แอปพลิเคชันและเว็บไซต์")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="เสื้อผ้าและแฟชั่น" data-query="เสื้อผ้าและแฟชั่น">${t("เสื้อผ้าและแฟชั่น")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="เครื่องสำอางและความงาม" data-query="เครื่องสำอางและความงาม">${t("เครื่องสำอางและความงาม")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="อาหารและเครื่องดื่ม" data-query="อาหารและเครื่องดื่ม">${t("อาหารและเครื่องดื่ม")}</button></div>
-        <div class="hero-points"><span>${icon("shield", 16)} ${t("ตรวจสอบยอดก่อนยืนยัน")}</span><span>${icon("calc", 16)} ${t("คำนวณเศษสตางค์เป๊ะ")}</span><span>${icon("users", 16)} ${t("มีกลุ่มพร้อมเข้าร่วม")}</span></div>
+        <div class="hero-points"><span>${icon("shield", 16)} ${t("พักเงินตัวกลาง PromptPay")}</span><span>${icon("check", 16)} ${t("เข้าใช้งานไม่ได้แจ้งคืนเงินได้")}</span><span>${icon("users", 16)} ${t("เข้าตี้ได้ทันทีไม่ต้องกรอกที่อยู่")}</span></div>
       </div>
       <div class="hero-visual" aria-hidden="true">
         <div class="hero-phone-showcase">
@@ -2221,7 +2254,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate }) 
     <div class="summary-actions">
       ${!isMember && !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : ""}
       ${isOwner && !cycle ? `<button class="button primary full summary-action-btn" data-action="start-cycle" data-id="${escape(id)}"><span>${t("เริ่มรอบแรก")}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
-      ${inCycle && !confirmed && cycle.status !== "closed" ? `<button class="button primary full summary-action-btn" data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${t("ยืนยันยอดเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
+      ${inCycle && !confirmed && cycle.status !== "closed" ? `<button class="button primary full summary-action-btn" data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${me === cycle.ownerId ? t("ยืนยันยอดเดือนนี้ {amount}", { amount: money(myAmount) }) : t("ยืนยันและโอนค่าเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
       ${confirmed ? `<div class="success-line">${icon("check", 18)} ${t("คุณยืนยันยอดรอบนี้แล้ว ยืนยันใหม่เมื่อขึ้นเดือนถัดไป")}</div>` : ""}
       ${confirmed && me !== cycle.ownerId && payment === "rejected" ? `<p class="summary-warning">${t(cyclePaymentLabel.rejected)}${cycle.rejections?.[me] ? `: ${escape(cycle.rejections[me])}` : ""}</p>` : ""}
       ${confirmed && me !== cycle.ownerId && (!payment || payment === "rejected") ? `<button class="button primary full summary-action-btn" data-action="open-cycle-pay" data-id="${escape(id)}" data-cycle="${cycle.number}"><span>${t("โอนค่าเดือนนี้ {amount}", { amount: money(myAmount) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
@@ -2238,10 +2271,20 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate }) 
     </div></div>`;
   const history = (g.cycles || []).slice(0, -1).reverse().slice(0, 6)
     .map((c) => `<li><span>${t("รอบที่ {number}", { number: c.number })}</span><span>${shortDate(c.start)} – ${shortDate(c.end)}</span><b>${t(cycleStatusLabel[c.closedFrom] || "ปิดรอบแล้ว")}</b></li>`).join("");
+  const flowStep = !isMember ? 1 : payment === "verified" ? 3 : 2;
+  const cycleStepsBar = `<div class="checkout-steps" aria-label="${t("ขั้นตอนรอบรายเดือน")}"><span class="${flowStep >= 1 ? "active" : ""}">1 · ${t("เข้าตี้")}</span><i></i><span class="${flowStep >= 2 ? "active" : ""}">2 · ${t("โอน PromptPay")}</span><i></i><span class="${flowStep >= 3 ? "active" : ""}">3 · ${t("รับสิทธิ์ & คุ้มครอง")}</span></div>`;
+  const protectionBanner = cycle && inCycle && me !== cycle.ownerId && (payment === "verified" || payment === "reported")
+    ? softBox({
+        tone: "green",
+        icon: "check",
+        title: t("คุ้มครองรอบนี้ถึง {date}", { date: shortDate(cycle.end) }),
+        note: t("เงินอยู่ในกองกลางจนกว่าคุณจะยืนยันรับสิทธิ์ (หรือยืนยันอัตโนมัติใน {days} วันหลังส่งมอบหากไม่มีข้อพิพาท) หากใช้งานไม่ได้แจ้งปัญหาได้ทันที", { days: AUTO_RECEIPT_DAYS }),
+      })
+    : "";
   const panel = !cycle
-    ? `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบรายเดือน")}</span><h2 id="cycle-heading">${t("ยังไม่เริ่มรอบแรก")}</h2><p>${isOwner ? t("กดเริ่มรอบแรกเมื่อพร้อม สมาชิกที่อยู่ในกลุ่มตอนนั้นจะอยู่ในรอบแรก ที่นั่งว่างเจ้าของกลุ่มจ่ายแทน") : t("เจ้าของกลุ่มจะเริ่มรอบแรกเมื่อพร้อม แล้วทุกคนยืนยันยอดเดือนละครั้ง")}</p></section>`
-    : `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบที่ {number}", { number: cycle.number })}</span><h2 id="cycle-heading">${t(cycleStatusLabel[cycle.status])}</h2><p>${t("{start} ถึง {end} ยอดของรอบนี้ล็อกแล้ว คนเข้าหรือออกระหว่างรอบไม่ทำให้ยอดเปลี่ยน", { start: shortDate(cycle.start), end: shortDate(cycle.end) })}</p>
-      <div class="cycle-progress"><span>${t("ยืนยันแล้ว {done} / {count} คน", { done: Object.keys(cycle.confirmations).length, count: cycle.members.length })}</span><span>${t("ชำระแล้ว {done} / {count} คน", { done: cyclePayers(cycle).filter((id) => cycle.payments[id] === "verified").length, count: cyclePayers(cycle).length })}</span></div>${dueNotice(g)}
+    ? `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบรายเดือน")}</span><h2 id="cycle-heading">${t("ยังไม่เริ่มรอบแรก")}</h2>${cycleStepsBar}<p>${isOwner ? t("กดเริ่มรอบแรกเมื่อพร้อม สมาชิกที่อยู่ในกลุ่มตอนนั้นจะอยู่ในรอบแรก ที่นั่งว่างเจ้าของกลุ่มจ่ายแทน") : t("เจ้าของกลุ่มจะเริ่มรอบแรกเมื่อพร้อม แล้วทุกคนยืนยันและโอนในขั้นตอนเดียว")}</p></section>`
+    : `<section class="group-payment-panel cycle-panel" aria-labelledby="cycle-heading"><span class="chip">${t("รอบที่ {number}", { number: cycle.number })}</span><h2 id="cycle-heading">${t(cycleStatusLabel[cycle.status])}</h2>${cycleStepsBar}<p>${t("{start} ถึง {end} ยอดของรอบนี้ล็อกแล้ว คนเข้าหรือออกระหว่างรอบไม่ทำให้ยอดเปลี่ยน", { start: shortDate(cycle.start), end: shortDate(cycle.end) })}</p>
+      <div class="cycle-progress"><span>${t("ยืนยันแล้ว {done} / {count} คน", { done: Object.keys(cycle.confirmations).length, count: cycle.members.length })}</span><span>${t("ชำระแล้ว {done} / {count} คน", { done: cyclePayers(cycle).filter((id) => cycle.payments[id] === "verified").length, count: cyclePayers(cycle).length })}</span></div>${dueNotice(g)}${protectionBanner}
       ${confirmed && me === cycle.ownerId ? ownerCyclePayout(cycle, g) + (supabaseConfigured ? ownerShipPanel({ shippedAt: groupShipment(g, cycle.number), openDisputes: openDisputeCount(g, cycle.number), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}" data-cycle="${cycle.number}"` }) : "") : confirmed ? payment === "verified" ? `<p class="success-line">${icon("check", 18)} ${t("ชำระแล้ว")} ${money(myAmount)}</p>${receiptPanel({ state: receiptState({ received: Boolean(cycle.receipts?.[me]), shippedAt: groupShipment(g, cycle.number), dispute: myDispute(g, cycle.number) }), shippedAt: groupShipment(g, cycle.number), dispute: myDispute(g, cycle.number), confirmAction: "confirm-cycle-receipt", attrs: `data-id="${escape(id)}" data-cycle="${cycle.number}"`, shipLabel: "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" })}` : payment === "reported" ? `<p class="summary-warning">${t(cyclePaymentLabel.reported)} ${money(myAmount)}</p>` : "" : ""}
       ${cycleHistoryList(g)}
       ${history ? `<details class="cycle-history"><summary>${t("รอบที่ผ่านมา")}</summary><ul>${history}</ul></details>` : ""}
@@ -4762,9 +4805,9 @@ function render() {
   const unread = state.user ? unreadNoteCount() : 0;
   const nav = [
     ["/", "home", t("หน้าแรก")],
-    ["/explore", "search", t("หารของ")],
-    ["/requests", "tag", t("กำลังหากลุ่ม")],
-    ["/my-groups", "users", t("กลุ่มของฉัน")],
+    ["/explore", "search", t("หาตี้ว่าง")],
+    ["/my-groups", "users", t("ตี้ของฉัน")],
+    ["/requests", "tag", t("โพสต์หาตี้")],
     ["/chat", "chat", t("แชต")],
     ["/profile", "user", t("บัญชี")],
     ["/subscription", "sparkles", t("แพ็กเกจ")],
@@ -5942,11 +5985,7 @@ document.addEventListener("click", async (e) => {
         "google.demo@example.com",
         "Google Demo",
       );
-      if (user.address) finishAuth(user);
-      else {
-        tempSignupData = user;
-        setMockupStep(3, btn);
-      }
+      finishAuth(user);
     } else if (action === "supabase-google") {
       if (!supabaseConfigured || !googleAuthAvailable)
         throw Object.assign(new Error(), { code: "googleProviderDisabled" });
@@ -6478,7 +6517,8 @@ document.addEventListener("click", async (e) => {
         btn.disabled = true;
         btn.textContent = t("กำลังส่งสลิป…");
         if (!cycle.confirmations[me]) await confirmSupabaseCycle(id, number);
-        await reportSupabaseCyclePayment(id, number, me, slip.file, slip.transferredAt.toISOString());
+        const compressedSlip = await compressSlipImage(slip.file);
+        await reportSupabaseCyclePayment(id, number, me, compressedSlip, slip.transferredAt.toISOString());
         if (!(await refreshSupabaseGroups(actionSession))) return;
       } else {
         let next = cycle.confirmations[me] ? current : confirmCycle(current, me, number);
@@ -6506,7 +6546,8 @@ document.addEventListener("click", async (e) => {
           throw new Error(t("กรุณาแนบสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB"));
         btn.disabled = true;
         btn.textContent = t("กำลังอัปโหลดสลิป…");
-        await reportSupabaseCyclePayment(id, number, state.user.id, file, transferredAt.toISOString());
+        const compressedFile = await compressSlipImage(file);
+        await reportSupabaseCyclePayment(id, number, state.user.id, compressedFile, transferredAt.toISOString());
         if (!(await refreshSupabaseGroups(actionSession))) return;
         alertMessage(t("แจ้งโอนแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
       } else {
@@ -7296,11 +7337,7 @@ document.addEventListener("submit", async (e) => {
           await syncSupabaseSession(data.session);
         } else {
           const user = demoAccount(state.profiles, email);
-          if (user.address) finishAuth(user);
-          else {
-            tempSignupData = user;
-            setMockupStep(3, f);
-          }
+          finishAuth(user);
         }
       } else if (f.id === "mockup-reset-password-form") {
         const passwordEl = document.getElementById("mockup-reset-password");
@@ -7391,8 +7428,7 @@ document.addEventListener("submit", async (e) => {
           }
           await syncSupabaseSession(data.session);
         } else {
-          tempSignupData = demoAccount(state.profiles, email, name);
-          setMockupStep(3, f);
+          finishAuth(demoAccount(state.profiles, email, name));
         }
       } else if (f.id === "mockup-address-form") {
         const requiredFields = [
@@ -8377,13 +8413,8 @@ if (supabaseConfigured) {
         render();
         return result.snapshot;
       }
-      if (result.user && !result.user.address) {
-        tempSignupData = result.user;
-        mockupCurrentStep = 3;
-        authModalActive = true;
-        render();
-        return result.snapshot;
-      }
+      // Do not block digital/app-sharing users with a forced home address form on login.
+      // Address can still be added anytime in /profile or when checking out shipped goods.
       if (
         result.user &&
         (["/login", "/register"].includes(location.pathname) ||
