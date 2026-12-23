@@ -1301,6 +1301,44 @@ async function compressSlipImage(file, maxWidth = 1200, quality = 0.72) {
     return file;
   }
 }
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("readFailed"));
+    reader.readAsDataURL(file);
+  });
+}
+async function verifySlipViaServer(file, expectedAmountSatang) {
+  if (!file || !Number.isFinite(expectedAmountSatang) || expectedAmountSatang <= 0) {
+    return { verified: false, fallback: true };
+  }
+  let res;
+  try {
+    const imageBase64 = await fileToBase64(file);
+    res = await fetch("/api/verify-slip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        imageBase64,
+        mimeType: file.type || "image/jpeg",
+        filename: file.name || "slip.jpg",
+        expectedAmountSatang,
+      }),
+    });
+  } catch {
+    return { verified: false, fallback: true };
+  }
+  if (!res.ok && res.status !== 400) return { verified: false, fallback: true };
+  const data = await res.json().catch(() => null);
+  if (!data || data.configured === false || data.transient) {
+    return { verified: false, fallback: true, message: data?.message || "" };
+  }
+  if (!data.verified) {
+    throw new Error(t("สลิปไม่ผ่านการตรวจสอบ: {reason}", { reason: data.message || t("กรุณาตรวจสอบยอดและบัญชีปลายทาง") }));
+  }
+  return data;
+}
 function slipFromPanel(panel, { required }) {
   const file = panel?.querySelector("[data-payment-slip-input]")?.files?.[0] || null,
     transferTime = panel?.querySelector("[data-payment-transfer-time]")?.value,
@@ -6514,12 +6552,29 @@ document.addEventListener("click", async (e) => {
       // Check the slip first, so a bad file never leaves a confirmed-but-unreported month.
       const slip = slipFromPanel(btn.closest(".checkout-pay-panel"), { required: supabaseConfigured });
       if (supabaseConfigured) {
+        const originalText = btn.textContent;
         btn.disabled = true;
-        btn.textContent = t("กำลังส่งสลิป…");
-        if (!cycle.confirmations[me]) await confirmSupabaseCycle(id, number);
-        const compressedSlip = await compressSlipImage(slip.file);
-        await reportSupabaseCyclePayment(id, number, me, compressedSlip, slip.transferredAt.toISOString());
-        if (!(await refreshSupabaseGroups(actionSession))) return;
+        btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
+        let slipCheck = { verified: false, fallback: true };
+        try {
+          const compressedSlip = await compressSlipImage(slip.file);
+          slipCheck = await verifySlipViaServer(compressedSlip, cycle.amounts[me]);
+          btn.textContent = t("กำลังส่งสลิป…");
+          const verifiedIso = slipCheck.transTimestamp && !Number.isNaN(new Date(slipCheck.transTimestamp).valueOf())
+            ? new Date(slipCheck.transTimestamp).toISOString()
+            : slip.transferredAt.toISOString();
+          if (!cycle.confirmations[me]) await confirmSupabaseCycle(id, number);
+          await reportSupabaseCyclePayment(id, number, me, compressedSlip, verifiedIso);
+          if (!(await refreshSupabaseGroups(actionSession))) return;
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = originalText;
+          throw err;
+        }
+        btn.closest("dialog")?.close();
+        render();
+        alertMessage(slipCheck.verified ? t("ตรวจสลิปผ่านอัตโนมัติแล้ว! บันทึกการชำระเรียบร้อย") : t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
+        return;
       } else {
         let next = cycle.confirmations[me] ? current : confirmCycle(current, me, number);
         // Demo mode has no admin: the transfer counts as verified straight away.
@@ -6528,7 +6583,7 @@ document.addEventListener("click", async (e) => {
       }
       btn.closest("dialog")?.close();
       render();
-      alertMessage(supabaseConfigured ? t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง") : t("ยืนยันยอดและบันทึกการชำระแล้ว (โหมดเดโม)"));
+      alertMessage(t("ยืนยันยอดและบันทึกการชำระแล้ว (โหมดเดโม)"));
     } else if (action === "report-cycle-payment") {
       const current = group(id),
         number = Number(btn.dataset.cycle),
@@ -6544,12 +6599,25 @@ document.addEventListener("click", async (e) => {
       if (supabaseConfigured) {
         if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024)
           throw new Error(t("กรุณาแนบสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB"));
+        const originalText = btn.textContent;
         btn.disabled = true;
-        btn.textContent = t("กำลังอัปโหลดสลิป…");
-        const compressedFile = await compressSlipImage(file);
-        await reportSupabaseCyclePayment(id, number, state.user.id, compressedFile, transferredAt.toISOString());
-        if (!(await refreshSupabaseGroups(actionSession))) return;
-        alertMessage(t("แจ้งโอนแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
+        btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
+        let slipCheck = { verified: false, fallback: true };
+        try {
+          const compressedFile = await compressSlipImage(file);
+          slipCheck = await verifySlipViaServer(compressedFile, cycle.amounts[state.user.id]);
+          btn.textContent = t("กำลังอัปโหลดสลิป…");
+          const verifiedIso = slipCheck.transTimestamp && !Number.isNaN(new Date(slipCheck.transTimestamp).valueOf())
+            ? new Date(slipCheck.transTimestamp).toISOString()
+            : transferredAt.toISOString();
+          await reportSupabaseCyclePayment(id, number, state.user.id, compressedFile, verifiedIso);
+          if (!(await refreshSupabaseGroups(actionSession))) return;
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = originalText;
+          throw err;
+        }
+        alertMessage(slipCheck.verified ? t("ตรวจสลิปผ่านอัตโนมัติแล้ว! บันทึกการชำระเรียบร้อย") : t("แจ้งโอนแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
       } else {
         // Demo mode has no admin: the transfer counts as verified straight away.
         updateGroup(recordCyclePayment(current, state.user.id, number, "verified", cycle.amounts[state.user.id]));
