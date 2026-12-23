@@ -1561,6 +1561,8 @@ const labels = {
   "ตรวจสลิปผ่านอัตโนมัติแล้ว! บันทึกการชำระเรียบร้อย": "Slip verified automatically! Payment recorded.",
   "สลิปไม่ผ่านการตรวจสอบ: {reason}": "Slip verification failed: {reason}",
   "กรุณาตรวจสอบยอดและบัญชีปลายทาง": "Please check the transfer amount and recipient account.",
+  "กำลังลบห้อง…": "Deleting group…",
+  "ลบห้องเรียบร้อยแล้ว": "Group deleted.",
   "ประเภทบริการ": "Service type",
   "เลือกประเภท": "Choose a type",
   "ระยะเวลาใช้งาน": "Usage period",
