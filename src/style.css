@@ -7172,6 +7172,20 @@ dialog:not([open]),
   width: min(12vw, 100px);
   background: #d9d4d3;
 }
+.cycle-panel .checkout-steps {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 14px 0 16px;
+  font-size: 0.82rem;
+  max-width: 100%;
+}
+.cycle-panel .checkout-steps i {
+  width: auto;
+  flex: 1 1 14px;
+  min-width: 10px;
+  max-width: 36px;
+}
 .checkout-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(330px, 0.9fr);
