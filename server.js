@@ -5,10 +5,36 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSlipPayload, verifySlipWithSlipOK } from "./src/slipok.js";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "dist");
 const port = Number(process.env.PORT) || 3100;
 const host = process.env.HOST || "127.0.0.1";
+const MAX_JSON_BODY = 6 * 1024 * 1024;
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > MAX_JSON_BODY) {
+        reject(Object.assign(new Error("Payload too large"), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
+      } catch {
+        reject(Object.assign(new Error("Invalid JSON"), { status: 400 }));
+      }
+    });
+    req.on("error", reject);
+  });
+}
 
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -50,6 +76,33 @@ async function resolveFile(urlPath) {
 }
 
 createServer(async (req, res) => {
+  const urlPath = (req.url || "/").split("?")[0];
+  if (urlPath === "/api/verify-slip") {
+    if (req.method !== "POST") {
+      res.writeHead(405, { Allow: "POST", "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ ok: false, message: "Method not allowed" }));
+      return;
+    }
+    try {
+      const body = await readJsonBody(req);
+      const parsed = parseSlipPayload(body);
+      if (parsed.error) {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({ ok: false, configured: true, verified: false, message: parsed.error }));
+        return;
+      }
+      const result = await verifySlipWithSlipOK(parsed);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      }).end(JSON.stringify(result));
+    } catch (error) {
+      const status = error?.status || 500;
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ ok: false, configured: true, verified: false, message: error?.message || "Server error" }));
+    }
+    return;
+  }
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, { Allow: "GET, HEAD" }).end();
     return;
@@ -57,7 +110,7 @@ createServer(async (req, res) => {
   try {
     let file = await resolveFile(req.url || "/");
     // Unknown paths without an extension are app routes (SPA fallback).
-    if (!file && !extname((req.url || "/").split("?")[0])) file = join(root, "index.html");
+    if (!file && !extname(urlPath)) file = join(root, "index.html");
     if (!file) {
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not found");
       return;
