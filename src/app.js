@@ -161,6 +161,7 @@ import {
   submitSupabaseAppProblem,
   saveSupabasePayoutAccount,
   openPayoutSlip,
+  deleteSupabaseGroup,
 } from "./supabase-groups.js";
 import {
   createOrder,
@@ -2306,6 +2307,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate }) 
       ${isMember && !isOwner ? `<button class="button danger-soft full summary-action-btn" data-action="leave" data-id="${escape(id)}"><span class="summary-btn-left">${icon("back", 19)} <span>${t("ออกจากกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
       ${isOwner ? `<button class="button outline full summary-action-btn" data-action="edit-group" data-id="${escape(id)}"><span class="summary-btn-left">${icon("edit", 19)} <span>${t("แก้ไขกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
       ${isOwner ? `<button class="button outline full summary-action-btn" data-action="copy-link" data-id="${escape(id)}"><span class="summary-btn-left">${icon("link", 18)} <span>${t("คัดลอกลิงก์เชิญ")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
+      ${isOwner && !cycle && !g.closedAt && g.members.length <= 1 ? `<button class="button danger-soft full summary-action-btn" data-action="open-delete-group" data-id="${escape(id)}"><span class="summary-btn-left">${icon("trash", 18)} <span>${t("ลบห้อง")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     </div></div>`;
   const history = (g.cycles || []).slice(0, -1).reverse().slice(0, 6)
     .map((c) => `<li><span>${t("รอบที่ {number}", { number: c.number })}</span><span>${shortDate(c.start)} – ${shortDate(c.end)}</span><b>${t(cycleStatusLabel[c.closedFrom] || "ปิดรอบแล้ว")}</b></li>`).join("");
@@ -2556,6 +2558,7 @@ function groupPage(id) {
     ${isMember && !isOwner && !locked ? `<button class="button danger-soft full summary-action-btn" data-action="leave" data-id="${id}"><span class="summary-btn-left">${icon("back", 19)} <span>${t("ออกจากกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${isOwner && !locked ? `<button class="button outline full summary-action-btn" data-action="edit-group" data-id="${id}"><span class="summary-btn-left">${icon("edit", 19)} <span>${t("แก้ไขกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${isOwner && !locked ? `<button class="button outline full summary-action-btn" data-action="copy-link" data-id="${id}"><span class="summary-btn-left">${icon("link", 18)} <span>${t("คัดลอกลิงก์เชิญ")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
+    ${isOwner && !locked && !g.closedAt && g.members.length <= 1 ? `<button class="button danger-soft full summary-action-btn" data-action="open-delete-group" data-id="${id}"><span class="summary-btn-left">${icon("trash", 18)} <span>${t("ลบห้อง")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${locked ? `<div class="summary-info-box"><span class="info-icon">${icon("info", 22)}</span><span class="info-divider"></span><span>${t("กลุ่มถูกล็อกตามยอดคำสั่งซื้อเดโมแล้ว")}</span></div>` : ""}
     ${isMember && !supabaseConfigured ? a(`/orders/${id}`, `<span class="summary-btn-left">${icon("calc", 19)} <span>${t("ดูสรุปคำสั่งซื้อเดโม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button subtle full summary-action-btn") : ""}
     ${isMember && supabaseConfigured && !full ? `<div class="summary-info-box"><span class="info-icon">${icon("info", 22)}</span><span class="info-divider"></span><span>${t("ยืนยันยอดส่วนแบ่งก่อน เมื่อโอนเงินจริงแล้วแจ้งแอดมินตรวจได้ ส่วนสรุปคำสั่งซื้อรอสมาชิกครบ")}</span></div>` : ""}
@@ -6662,6 +6665,41 @@ document.addEventListener("click", async (e) => {
       }
       render();
       alertMessage({ "close-group": t("ปิดกลุ่มแล้ว ย้ายไปที่ประวัติ"), "hide-group": t("ซ่อนจากรายการของคุณแล้ว ดูได้ในประวัติ"), "unhide-group": t("แสดงในรายการของคุณแล้ว"), "end-after-cycle": cycleNumber ? t("ตั้งให้รอบที่ {number} เป็นรอบสุดท้ายแล้ว", { number: cycleNumber }) : t("ยกเลิกแล้ว กลุ่มต่ออายุตามปกติ") }[action]);
+    } else if (action === "open-delete-group") {
+      const current = group(id);
+      if (!current || current.ownerId !== state.user?.id)
+        throw Object.assign(new Error(), { code: "orderUnauthorized" });
+      if ((current.members?.length || 0) > 1)
+        throw new Error(t("ลบห้องได้เฉพาะเมื่อไม่มีสมาชิกคนอื่นอยู่"));
+      document.querySelector("#delete-group-dialog")?.remove();
+      document.body.insertAdjacentHTML("beforeend", deleteGroupDialog(current));
+      const dialog = document.querySelector("#delete-group-dialog");
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      dialog.showModal();
+    } else if (action === "confirm-delete-group") {
+      const current = group(id);
+      if (!current || current.ownerId !== state.user?.id)
+        throw Object.assign(new Error(), { code: "orderUnauthorized" });
+      if ((current.members?.length || 0) > 1)
+        throw new Error(t("ลบห้องได้เฉพาะเมื่อไม่มีสมาชิกคนอื่นอยู่"));
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = t("กำลังลบห้อง…");
+      try {
+        if (supabaseConfigured) {
+          await deleteSupabaseGroup(id);
+          if (!(await refreshSupabaseGroups(actionSession))) return;
+        } else {
+          save({ ...state, groups: state.groups.filter((g) => g.id !== id) });
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = originalText;
+        throw err;
+      }
+      btn.closest("dialog")?.close();
+      go("/my-groups");
+      alertMessage(t("ลบห้องเรียบร้อยแล้ว"));
     } else if (action === "report-app-problem") {
       document.querySelector("#app-problem-dialog")?.remove();
       document.body.insertAdjacentHTML("beforeend", appProblemDialog());
