@@ -5,6 +5,9 @@ import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cleanQuery } from "./src/deal-search.js";
+import { searchDeal } from "./src/deal-ai.js";
+import { answerOpen, answerProducts } from "./src/deal-google.js";
 import { parseSlipPayload, verifySlipWithSlipOK } from "./src/slipok.js";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "dist");
@@ -101,6 +104,30 @@ createServer(async (req, res) => {
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" })
         .end(JSON.stringify({ ok: false, configured: true, verified: false, message: error?.message || "Server error" }));
     }
+    return;
+  }
+  if (urlPath === "/api/deal-search") {
+    const send = (status, body, headers = {}) =>
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers })
+        .end(JSON.stringify(body));
+    if (req.method !== "POST") return send(405, { message: "Method not allowed" }, { Allow: "POST" });
+    try {
+      const body = await readJsonBody(req);
+      const query = cleanQuery(typeof body?.query === "string" ? body.query : "");
+      if (!query) return send(400, { message: "Missing query" });
+      // nginx sets X-Real-IP; without it every visitor shares one limit.
+      const client = String(req.headers["x-real-ip"] || req.socket.remoteAddress || "unknown");
+      return send(200, await searchDeal({ query, client }));
+    } catch (error) {
+      return send(error?.status || 500, { message: "Bad request" });
+    }
+  }
+  if (req.method === "GET" && (urlPath === "/api/deal-products" || urlPath === "/api/deal-open")) {
+    const client = String(req.headers["x-real-ip"] || req.socket.remoteAddress || "unknown");
+    const params = new URL(req.url, "http://localhost").searchParams;
+    const answer = await (urlPath === "/api/deal-open" ? answerOpen : answerProducts)({ params, client });
+    res.writeHead(answer.status, { "Content-Type": "application/json; charset=utf-8", ...answer.headers })
+      .end(answer.body ? JSON.stringify(answer.body) : "");
     return;
   }
   if (req.method !== "GET" && req.method !== "HEAD") {
