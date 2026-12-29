@@ -2892,9 +2892,8 @@ function scrollDealLog() {
   const log = document.querySelector("#deal-log"), turn = log?.lastElementChild;
   if (turn) log.scrollTop += turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 12;
 }
-// Every answer thinks for a moment. The search runs during it, so a slow search adds no extra wait.
-const THINK_MS = 1300;
-const think = () => new Promise((resolve) => setTimeout(resolve, THINK_MS));
+// The ring turns only while the search is really running, and never longer than these limits.
+const DEAL_WORDS_MS = 10_000, DEAL_PRICES_MS = 25_000;
 function finishDealTurn(message) {
   message.loading = false;
   showDealTurn(message);
@@ -2902,9 +2901,8 @@ function finishDealTurn(message) {
     [{ opacity: 0, transform: "translateY(18px) scale(.97)" }, { opacity: 1, transform: "none" }], 520);
 }
 function addDealNote(text, note) {
-  const message = { text, note, loading: true };
+  const message = { text, note };
   dealChat.push(message);
-  void think().then(() => finishDealTurn(message));
   return message;
 }
 function addDealSearch(text, { query, deal }) {
@@ -2915,12 +2913,12 @@ function addDealSearch(text, { query, deal }) {
 }
 // First the AI keywords (when set up), then the products for those keywords.
 async function loadDeal(message, query) {
-  const thought = think();
   try {
     const response = await fetch("/api/deal-search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(DEAL_WORDS_MS),
     });
     const answer = await response.json();
     if (response.ok && answer?.ai === true && answer.deal) {
@@ -2932,7 +2930,7 @@ async function loadDeal(message, query) {
   }
   try {
     if (!isSubscriptionSearch(message.deal)) {
-      const response = await fetch(`/api/deal-products?${new URLSearchParams({ q: message.deal.keywords.toLocaleLowerCase(), p: message.deal.promo })}`);
+      const response = await fetch(`/api/deal-products?${new URLSearchParams({ q: message.deal.keywords.toLocaleLowerCase(), p: message.deal.promo })}`, { signal: AbortSignal.timeout(DEAL_PRICES_MS) });
       const answer = await response.json();
       if (response.ok && Array.isArray(answer?.products)) message.products = cleanProducts(answer.products, message.deal);
       if (response.ok) message.first = firstProducts(answer?.first, message.deal);
@@ -2940,7 +2938,6 @@ async function loadDeal(message, query) {
   } catch {
     /* The answer still opens each store's search. */
   }
-  await thought;
   finishDealTurn(message);
 }
 function createFromStoreLink(url) {
