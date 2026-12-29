@@ -2861,22 +2861,30 @@ function dealGroupRow({ g, price, level }) {
   return `<li class="deal-row">${image}<div class="deal-row-copy"><b>${escape(g.name)}</b><span><strong>${money(price)}</strong> ${sale ? t("/ชิ้น") : units ? t("/ส่วน") : t("/คน")}</span><small>${level === 1 ? `${t("ใกล้เคียง")} · ` : ""}${left}${g.billing === "monthly" ? ` · ${t("รายเดือน")}` : ""}</small></div>${a(`/groups/${encodeURIComponent(g.id)}`, member ? t("ดูกลุ่ม") : sale ? t("ดูสินค้า / ซื้อ") : t("เข้าร่วมเลย"), `button ${member ? "outline" : "primary"}`)}</li>`;
 }
 // Answers about the site. Same facts as the "why" section and the group page.
+// First line = headline. "1." = step, "!" = caution, other lines = bullets, **x** = bold.
 const DEAL_HELP = {
-  what: "HarnKhong คือเว็บหาคนมาหารค่าสินค้าหรือแอปรายเดือน เช่น ซื้อ 1 แถม 1 แล้วแบ่งกันคนละชิ้น ส่วนแชตนี้ช่วยหาของมาหารให้",
-  safe: "เวลาหารผ่านกลุ่มในเว็บนี้ เงินจะพักไว้ที่กองกลาง ไม่ได้โอนตรงให้หัวกลุ่ม และแอดมินตรวจสลิปทุกใบ หัวกลุ่มได้เงินเมื่อคุณยืนยันว่าได้ของ หรือครบ {days} วันโดยไม่มีการแจ้งปัญหา ส่วนของที่กดไปซื้อเองที่ร้าน ร้านนั้นเป็นคนดูแล",
-  refund: "ถ้าของไม่มาหรือไม่ตรงปก ให้กด “แจ้งปัญหา” ในหน้ากลุ่มภายใน {days} วันหลังส่งของ เงินจะพักไว้ก่อน แล้วทีมงานจะตรวจสอบและตัดสินว่าคืนเงินหรือไม่",
-  fee: "ผู้ร่วมซื้อไม่เสียค่าธรรมเนียม หัวกลุ่มถูกหัก 2% จากเงินที่ได้รับ",
-  pay: "เข้ากลุ่มและยืนยันยอดก่อน แล้วสแกน QR โอนเข้ากองกลางและแนบสลิป แอดมินจะตรวจยอดให้",
-  how: "1. เลือกกลุ่มที่เปิดอยู่ หรือกด “หาคนหาร” เพื่อเปิดกลุ่มใหม่ 2. ยืนยันยอด 3. โอนเข้ากองกลางแล้วแนบสลิป 4. ได้ของแล้วกดยืนยัน หัวกลุ่มถึงจะได้เงิน",
-  payout: "หัวกลุ่มออกเงินซื้อของไปก่อน แล้วได้เงินเมื่อสมาชิกยืนยันว่าได้ของ หรือครบ {days} วันหลังส่งโดยไม่มีการแจ้งปัญหา หักค่าคอม 2%",
-  create: "กด “หาคนหาร” ที่สินค้าในแชตนี้ วางลิงก์สินค้า หรือกด “สร้างกลุ่มหารของ” จากนั้นเข้าสู่ระบบ ตั้งราคาและจำนวนที่นั่ง แล้วแชร์ลิงก์ชวนเพื่อน",
-  leave: "กด “ออกจากกลุ่ม” ในหน้ากลุ่มได้ ถ้ายังไม่ถูกล็อก ยอดของคนที่เหลืออาจถูกคิดใหม่ และถ้าจะกลับเข้ามาต้องรอที่ว่าง ส่วนหัวกลุ่มต้องโอนสิทธิ์ให้คนอื่นก่อน",
-  login: "ดูกลุ่มและหาของในแชตได้เลยไม่ต้องสมัคร แต่ถ้าจะเข้าร่วมหรือสร้างกลุ่มต้องเข้าสู่ระบบก่อน ใช้ Google หรืออีเมลก็ได้",
-  plus: "แพ็กเกจฟรีจัดการพร้อมกันได้ 2 กลุ่ม ส่วน Plus เดือนละ ฿49 จัดการได้ 5 กลุ่ม บางฟีเจอร์ของ Plus ยังขึ้นว่าเร็วๆ นี้ ดูทั้งหมดได้ในหน้าแพ็กเกจ",
-  contact: "ติดต่อทีมงานได้ที่อีเมล harnkhong@gmail.com หรือโทร 061-545-0471 และมี LINE กับ Instagram อยู่ท้ายหน้าเว็บ",
-  prices: "ราคาในแชตมาจากผลค้นหาสินค้าของ Google อาจเปลี่ยนหรือหมดโปรแล้ว และเว็บไม่ได้ตรวจว่าสินค้าเป็นของแท้ เช็คราคา รีวิว และร้านก่อนซื้อทุกครั้ง",
-  unknown: "ไม่เข้าใจคำถามนี้ ผู้ช่วยตอบได้เฉพาะเรื่องเว็บ HarnKhong และช่วยหาของมาหาร ลองกดคำถามด้านล่าง หรือพิมพ์ชื่อสินค้ามาได้เลย",
+  what: "เว็บหาคนมา**หารค่าของ**ด้วยกัน\nเช่น ซื้อ **1 แถม 1** แล้วแบ่งกันคนละชิ้น\nหรือหารแอปรายเดือน\nแชตนี้ช่วย**หาของมาหาร**ให้",
+  safe: "เงินพักที่กองกลาง ไม่ได้โอนตรงให้หัวกลุ่ม\nแอดมิน**ตรวจสลิปทุกใบ**\nหัวกลุ่มได้เงินเมื่อคุณ**ยืนยันว่าได้ของ** หรือครบ **{days} วัน**โดยไม่มีการแจ้งปัญหา\n!ของที่กดไปซื้อเองที่ร้าน ร้านนั้นเป็นคนดูแล",
+  refund: "ของไม่มาหรือไม่ตรงปก กด “แจ้งปัญหา”\nกดในหน้ากลุ่ม ภายใน **{days} วัน**หลังส่งของ\nเงินจะ**พักไว้ก่อน** แล้วทีมงานตรวจสอบและตัดสินว่าคืนเงินหรือไม่",
+  fee: "คนร่วมหารไม่เสียค่าธรรมเนียม\nหัวกลุ่มถูกหัก **2%** จากเงินที่ได้รับ",
+  pay: "สแกน QR โอนเข้ากองกลาง\n1. เข้ากลุ่มแล้ว**ยืนยันยอด**\n2. **สแกน QR** แล้วโอน\n3. **แนบสลิป** แอดมินจะตรวจให้",
+  how: "หารกันง่ายๆ 4 ขั้น\n1. **เลือกกลุ่ม** หรือกด “หาคนหาร” เพื่อเปิดกลุ่มใหม่\n2. **ยืนยันยอด**\n3. **โอนเข้ากองกลาง**แล้วแนบสลิป\n4. ได้ของแล้ว**กดยืนยัน** หัวกลุ่มถึงจะได้เงิน",
+  payout: "หัวกลุ่มได้เงินหลังสมาชิกได้ของ\nหัวกลุ่ม**ออกเงินซื้อของไปก่อน**\nได้เงินเมื่อสมาชิก**ยืนยันว่าได้ของ** หรือครบ **{days} วัน**หลังส่งโดยไม่มีการแจ้งปัญหา\nหักค่าคอม **2%**",
+  create: "เปิดกลุ่มได้ใน 3 ขั้น\n1. กด **“หาคนหาร”** ที่สินค้า หรือ**วางลิงก์สินค้า**ในแชตนี้\n2. เข้าสู่ระบบ แล้วตั้ง**ราคาและจำนวนที่นั่ง**\n3. **แชร์ลิงก์**ชวนเพื่อน",
+  leave: "ออกได้ ถ้ากลุ่มยังไม่ถูกล็อก\nกด **“ออกจากกลุ่ม”** ในหน้ากลุ่ม\nหัวกลุ่มต้อง**โอนสิทธิ์ให้คนอื่นก่อน**\n!ยอดของคนที่เหลืออาจถูกคิดใหม่ และถ้าจะกลับเข้ามาต้องรอที่ว่าง",
+  login: "ดูกลุ่มและหาของได้เลย ไม่ต้องสมัคร\nจะ**เข้าร่วมหรือสร้างกลุ่ม** ต้องเข้าสู่ระบบก่อน\nใช้ **Google** หรือ**อีเมล**ก็ได้",
+  plus: "ใช้ฟรีได้ หรือ Plus เดือนละ ฿49\n**ฟรี** จัดการพร้อมกันได้ 2 กลุ่ม\n**Plus** จัดการได้ 5 กลุ่ม\n!บางฟีเจอร์ของ Plus ยังขึ้นว่าเร็วๆ นี้ ดูได้ในหน้าแพ็กเกจ",
+  contact: "ติดต่อทีมงานได้เลย\nอีเมล **harnkhong@gmail.com**\nโทร **061-545-0471**\nLINE กับ Instagram อยู่ท้ายหน้าเว็บ",
+  prices: "ราคามาจากผลค้นหาของ Google\nราคาอาจ**เปลี่ยนหรือหมดโปรแล้ว**\n!เว็บไม่ได้ตรวจว่าเป็นของแท้ เช็คราคา รีวิว และร้านก่อนซื้อทุกครั้ง",
+  unknown: "ไม่เข้าใจคำถามนี้\nถามได้เฉพาะ**เรื่องเว็บ HarnKhong**\nหรือพิมพ์**ชื่อสินค้า**ที่อยากหาร",
 };
+const DEAL_MISSED = "ยังหา “{what}” ไม่เจอ หรือไม่เข้าใจคำถาม\nลองพิมพ์**ชื่อสินค้าให้สั้นลง**\nหรือกดคำถามด้านล่าง";
+function dealText(text) {
+  const [head, ...lines] = text.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split("\n");
+  const steps = lines.filter((line) => /^\d\. /.test(line)), notes = lines.filter((line) => line.startsWith("!"));
+  const points = lines.filter((line) => !steps.includes(line) && !notes.includes(line));
+  return `<div class="deal-text"><p class="deal-head">${head}</p>${steps.length ? `<ol>${steps.map((line) => `<li>${line.slice(3)}</li>`).join("")}</ol>` : ""}${points.length ? `<ul>${points.map((line) => `<li>${line}</li>`).join("")}</ul>` : ""}${notes.map((line) => `<p class="deal-note">${line.slice(1)}</p>`).join("")}</div>`;
+}
 const DEAL_QUESTIONS = ["หารกันยังไง", "จ่ายเงินยังไง", "โกงไหม"];
 const DEAL_STARTERS = ["หูฟังไร้สาย 1 แถม 1", "เสื้อยืด ไม่เกิน 200 บาท", "หาร Netflix", ...DEAL_QUESTIONS];
 const dealStarters = (list = DEAL_STARTERS) => `<div class="deal-starters">${list.map((text) => `<button type="button" data-deal-ask="${escape(t(text))}">${t(text)}</button>`).join("")}</div>`;
@@ -2890,17 +2898,17 @@ function dealCheaper({ deal, products, first, loading }) {
 }
 function dealReply({ deal, ai, products, first, loading, note, topics, about, starters, missed }) {
   if (loading) return `<div class="deal-thinking" role="status"><span class="deal-ring" aria-hidden="true"></span><span>${t("กำลังคิด")}</span><span class="deal-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
-  if (topics) return topics.map((topic) => `<p>${t(DEAL_HELP[topic], { days: AUTO_RECEIPT_DAYS })}</p>`).join("") + (topics.includes("unknown") ? dealStarters(DEAL_QUESTIONS) : "");
+  if (topics) return topics.map((topic) => dealText(t(DEAL_HELP[topic], { days: AUTO_RECEIPT_DAYS }))).join("") + (topics.includes("unknown") ? dealStarters(DEAL_QUESTIONS) : "");
   if (about) return dealCheaper(about);
   if (note) return `<p>${t(note)}</p>${starters ? dealStarters() : ""}`;
   const groups = dealGroups(deal);
   const groupPart = groups.length ? `<p>${groups[0].level === 2 ? t("มีกลุ่มเปิดหารอยู่ {count} กลุ่ม เข้าร่วมได้เลย ไม่ต้องเปิดใหม่", { count: groups.length }) : t("ยังไม่มีกลุ่มที่ตรงเป๊ะ แต่มีกลุ่มใกล้เคียง {count} กลุ่ม", { count: groups.length })}</p><ul class="deal-links deal-groups">${groups.slice(0, 3).map(dealGroupRow).join("")}</ul>${groups.length > 3 ? `<p>${a(`/explore?q=${encodeURIComponent(deal.keywords)}`, t("ดูกลุ่มทั้งหมด"))}</p>` : ""}` : "";
   if (isSubscriptionSearch(deal)) return groupPart || `<p>${t("ยังไม่มีกลุ่มที่ตรงกับคำค้นนี้")} ${a("/requests/new", t("โพสต์หาของหาร"))}</p>`;
-  if (missed && !groups.length) return `<p>${t("ไม่เข้าใจ “{what}” หรือยังหาสินค้านี้ไม่เจอ ลองพิมพ์ชื่อสินค้าให้สั้นลง หรือกดคำถามด้านล่าง", { what: escape(deal.keywords) })}</p>${dealStarters(DEAL_QUESTIONS)}<p class="deal-self">${t("อยากหาเอง?")} ${storeLinks(deal).map((link) => `<a href="${escape(link.href)}" target="_blank" rel="noopener noreferrer">${link.name}</a>`).join(" · ")}</p>`;
+  if (missed && !groups.length) return `${dealText(t(DEAL_MISSED)).replace("{what}", () => escape(deal.keywords))}${dealStarters(DEAL_QUESTIONS)}<p class="deal-self">${t("อยากหาเอง?")} ${storeLinks(deal).map((link) => `<a href="${escape(link.href)}" target="_blank" rel="noopener noreferrer">${link.name}</a>`).join(" · ")}</p>`;
   const stores = cheapestByStore(products, deal), firstOf = (name) => (first || []).find((item) => item.store === name), found = stores.some((store) => store.product), linked = stores.some((store) => firstOf(store.name)), promoFound = stores.some((store) => (store.product || firstOf(store.name))?.promo);
   // A product without a price may be over the budget, so the budget is not claimed for it.
   const amount = deal.maxPrice?.toLocaleString("en-US"), unpriced = stores.some((store) => !store.product && firstOf(store.name));
-  const what = escape([deal.keywords, deal.promo === "bogo" ? t("1 แถม 1") : deal.promo === "discount" ? t("ลดราคา") : "", amount && !unpriced ? t("งบไม่เกิน {amount} บาท", { amount }) : ""].filter(Boolean).join(" "));
+  const what = `<b class="deal-what">${escape([deal.keywords, deal.promo === "bogo" ? t("1 แถม 1") : deal.promo === "discount" ? t("ลดราคา") : "", amount && !unpriced ? t("งบไม่เกิน {amount} บาท", { amount }) : ""].filter(Boolean).join(" "))}</b>`;
   const best = new Set(stores.map((store) => store.product)), more = (products || []).filter((item) => !best.has(item));
   const rows = stores.map(({ name, href, sorted, product }) => product ? dealProductRow(product, name)
     : firstOf(name) ? dealProductRow(firstOf(name), name)
