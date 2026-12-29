@@ -14731,3 +14731,6 @@ body:has(.explore-page) .harnkhong-doodle-footer { margin-top: 28px; }
 
 .deal-row-copy small:empty { display: none; }
 .deal-warning { justify-self: start; padding: 2px 8px; border-radius: 6px; background: #fff0cc; color: #7a4300; font-weight: 700; }
+.deal-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.deal-starters button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--bg-card); color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
+.deal-starters button:hover { border-color: var(--blue); }

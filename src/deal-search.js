@@ -1,7 +1,7 @@
 // Deal search rules shared by the browser and the server. No network calls and no
 // secrets here: the page works from this file alone when the AI is not set up.
 
-import { commonKeywords, matchLevel, namesBrand } from "./search-words.js";
+import { commonKeywords, knowsProduct, matchLevel, namesBrand } from "./search-words.js";
 
 export const MAX_QUERY_LENGTH = 120;
 
@@ -9,9 +9,10 @@ const BOGO = /(?<!\d)(?:1|๑|หนึ่ง)\s*แถม\s*(?:1|๑|หนึ�
 const DISCOUNT = /ลด\s*ราคา|ส่วนลด|โปรโมชั่น|โปรโมชัน|\bsale\b|\bdiscount\b/giu;
 const PRICE = /(?:(?:งบประมาณ|งบ)?\s*(?:ไม่เกิน|ต่ำกว่า)|งบประมาณ|งบ|under|below)\s*(?:฿\s*)?(\d[\d,]*)\s*(?:บาท|฿|baht|thb)?/iu;
 // Words people type around the thing they want. Only stripped from the start or the end,
-// so product names that contain them stay whole.
-const LEADING = /^(?:สวัสดี|ช่วย|หน่อย|อยากได้|อยากซื้อ|อยากหาร|อยาก|ต้องการ|กำลังหา|มองหา|ค้นหา|หาซื้อ|หา|ขอ|สนใจ|ซื้อ|i\s+want|looking\s+for|find)\s*/iu;
-const TRAILING = /\s*(?:ให้หน่อย|หน่อย|ครับ|ค่ะ|คะ|จ้า|ที่มี|ที่|แบบ|มีไหม|ไหม|please)$/iu;
+// so product names that contain them stay whole. Thai has no spaces, so the short ones also check
+// what follows: ขอ is not in ของขวัญ, and หาร (split) is not in หารองเท้า (find shoes).
+const LEADING = /^(?:สวัสดี|ช่วย|หน่อย|อยากได้|อยากซื้อ|อยากหาร|อยาก|ต้องการ|กำลังหา|มองหา|ค้นหา|หาซื้อ|หาร(?=\s|$|[ก-ณตทธนบ-มลศ-หเ-ไ])|หา(?!ร(?:\s|$|[ก-ณตทธนบ-มลศ-หเ-ไ]))|ขอ(?!ง|บคุณ)|สนใจ|ซื้อ|i\s+want|looking\s+for|find)\s*/iu;
+const TRAILING = /\s*(?:ให้หน่อย|หน่อย|ครับ|ค่ะ|คะ|จ้า|ที่มี|ที่ไหนดี|(?:ตัว|รุ่น|อัน|ยี่ห้อ)ไหนดี|ที่|แบบ|มีไหม|มีมั้ย|(?<!ผ้า)ไหม|มั้ย|please)$/iu;
 
 const SUBSCRIPTIONS = /netflix|spotify|youtube|canva|disney|\bhbo\b|\bviu\b|iqiyi|chatgpt|เน็ตฟลิกซ์|สปอติฟาย|ยูทูป/iu;
 
@@ -215,6 +216,37 @@ export function cheapestByStore(products, deal) {
   });
 }
 
+// Questions about the site itself. They are answered from fixed text and never use a store search.
+const YES_NO = "\\s*(?:ไหม|มั้ย|หรือ|รึ|ปะ|ป่าว|เปล่า)";
+const HOW = "(?:ยังไง|อย่างไร|ไง)";
+const HELP = [
+  ["what", /(?:^|เว็บ|แอป|แอพ|มัน|นี่|นี้|harnkhong)[^?]*(?:คืออะไร|คือไร|ทำอะไรได้)|what is (?:this|it|harnkhong)/iu],
+  ["safe", new RegExp(`โกง(?!กาง)|มิจฉาชีพ|สแกม|หลอกลวง|โดนเท|เชื่อถือได้|น่าเชื่อถือ|(?:หลอก|ปลอดภัย)${YES_NO}|\\bscam\\b|is (?:it|this) safe|\\blegit\\b`, "iu")],
+  ["refund", /คืนเงิน|ได้เงินคืน|ของไม่มา|ไม่ได้(?:รับ)?ของ|\brefund/iu],
+  ["fee", new RegExp(`ค่าธรรมเนียม|ค่าบริการ|ค่าคอม|(?:เสียเงิน|ใช้ฟรี)${YES_NO}|\\bfees?\\b`, "iu")],
+  ["pay", new RegExp(`(?:จ่าย|โอน|ชำระ)(?:เงิน|ตัง\\S*)?\\s*(?:${HOW}|ตอนไหน|เมื่อไหร่|เมื่อไร|ที่ไหน|ทางไหน|ให้ใคร)|how (?:do|can) i pay`, "iu")],
+  ["payout", /หัว(?:กลุ่ม|ตี้|หน้า)[^?]*(?:ได้|รับ)เงิน|(?:คนขาย|ผู้ขาย)[^?]*(?:ได้|รับ)เงิน|when do(?:es)? (?:i|the owner) get paid/iu],
+  ["create", new RegExp(`(?:สร้าง|เปิด|ตั้ง)(?:กลุ่ม|ตี้)[^?]*(?:${HOW}|ที่ไหน|ตรงไหน)|วิธี(?:สร้าง|เปิด|ตั้ง)(?:กลุ่ม|ตี้)|how (?:do|can) i (?:create|start|open)`, "iu")],
+  ["leave", /(?:ออกจาก|ยกเลิก|ลาออก)(?:กลุ่ม|ตี้)|leave (?:a|the|my) group/iu],
+  ["login", new RegExp(`(?:ต้อง)?(?:สมัคร(?:สมาชิก)?|ล็อกอิน|ล็อคอิน|เข้าสู่ระบบ|เข้าระบบ)(?:ก่อน)?\\s*(?:${YES_NO}|${HOW}|ที่ไหน|ตรงไหน)|ล็อกอินไม่ได้|เข้าสู่ระบบไม่ได้|how (?:do|can) i (?:log ?in|sign ?up)`, "iu")],
+  ["plus", /แพ็กเกจ|แพคเกจ|แพ็คเกจ|(?:^|สมัคร|harnkhong)\s*(?:พลัส|plus)(?:$|\s|คือ|ราคา)/iu],
+  ["contact", /ติดต่อ|แอดมินอยู่|คุยกับ(?:แอดมิน|คน|ทีมงาน)|เบอร์โทรเว็บ|\bcontact\b|customer service/iu],
+  ["prices", new RegExp(`(?:ของ)?แท้${YES_NO}|ราคา(?:นี้|ตรง|จริง)[^?]*(?:ไหม|มั้ย|ป่าว|เปล่า)|ราคา[^?]*มาจากไหน|เอาราคามาจาก|where do the prices`, "iu")],
+  ["how", new RegExp(`(?:(?<!อา)หาร|เข้าร่วม|เข้ากลุ่ม|เข้าตี้)[^?]*${HOW}|(?:^|เว็บ|แอป|แอพ|นี้|นี่|มัน)\\s*(?:ต้อง)?(?:ใช้|เล่น|เริ่ม|ทำ)(?:งาน)?${HOW}|วิธี(?:ใช้(?:งาน)?|หาร|เข้าร่วม)(?:$|\\s|เว็บ|แอป|แอพ)|how (?:does|do) (?:it|this|sharing)`, "iu")],
+];
+export const HELP_TOPICS = Object.freeze([...HELP.map(([topic]) => topic), "unknown"]);
+const QUESTION = /ยังไง|อย่างไร|ทำไง|ทำไม|เมื่อไหร่|เมื่อไร|อะไร|คือไร|ใคร|ไปไหน|กี่โมง|^(?:เธอ|มึง|รัก(?!แร้|ษ)|คิดถึง|เหงา|เบื่อ|หิว|ง่วง|5{3,}|ฮ่า|อากาศ)|^(?:who|what|why|when|where|how|tell me|write)\b/iu;
+export function helpTopics(text) {
+  const found = HELP.filter(([, words]) => words.test(text)).map(([topic]) => topic).slice(0, 2);
+  // A question we have no answer for is not a product either.
+  return found.length || !QUESTION.test(text) || knowsProduct(text) ? found : ["unknown"];
+}
+
+// "มีถูกกว่านี้ไหม", "แพงไป": about the last search, with no new product in it.
+const CHEAPER = /^(?:แล้ว|พอ|มี|หา|ขอ|เอา|อยากได้|อัน|ตัว|ที่|แบบ|ราคา|\s)*(?:ถูก(?:กว่า|ลง|สุด|ที่สุด)|แพง(?:ไป|จัง|เกิน))(?:ไป|กว่า|ลง|มี|นี้|นี่|เดิม|อีก|หน่อย|ไหม|มั้ย|บ้าง|ปะ|ป่าว|อะ|อ่ะ|ครับ|ค่ะ|คะ|\s|[?!.])*$|^(?:any(?:thing)? )?cheaper(?: one)?\??$|^too expensive[.!]?$/iu;
+// "มีสีดำไหม": one more detail about the product of the last search.
+const DETAIL = /^(?:แล้ว|เอา|ขอ|มี|แบบ|\s)+(?=(?:สี|ไซส์|ไซซ์|ไซ้|ขนาด|รุ่น)\S)/u;
+
 // What a chat message means: a store link to split, a link we cannot use, a search, or neither.
 // "ไม่เกิน 200" on its own narrows the previous search instead of starting a new one.
 export function readChatMessage(text, previous = null) {
@@ -222,7 +254,16 @@ export function readChatMessage(text, previous = null) {
   if (link) return { kind: "link", url: link.url };
   if (/https?:\/\//iu.test(text || "")) return { kind: "badLink" };
   const query = cleanQuery(text);
+  const topics = helpTopics(query);
+  if (topics.length) return { kind: "help", topics };
+  if (previous?.keywords && CHEAPER.test(query)) return { kind: "cheaper" };
+  if (previous?.keywords && DETAIL.test(query) && !knowsProduct(query)) {
+    const budget = previous.maxPrice && !PRICE.test(query) ? ` ไม่เกิน ${previous.maxPrice}` : "";
+    const joined = cleanQuery(`${previous.keywords} ${parseDealQuery(query.replace(DETAIL, "")).keywords}${query.match(PRICE)?.[0] ? ` ${query.match(PRICE)[0]}` : budget}`);
+    return { kind: "search", query: joined, deal: parseDealQuery(joined) };
+  }
   const deal = parseDealQuery(query);
+  if (/^(?:ขอบคุณ|ขอบใจ|thanks?\b|thank you)/iu.test(query)) return { kind: "thanks" };
   if (deal.keywords) return { kind: "search", query, deal };
   if (previous?.keywords && query && (deal.maxPrice || query.search(BOGO) >= 0 || query.search(DISCOUNT) >= 0)) {
     const joined = cleanQuery(`${previous.keywords} ${query}`);

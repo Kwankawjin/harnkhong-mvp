@@ -53,7 +53,8 @@ const PRODUCTS = {
   shampoo: ["แชมพู", "", "แชมพู ยาสระผม shampoo"],
   toothpaste: ["ยาสีฟัน", "", "ยาสีฟัน toothpaste"],
   toothbrush: ["แปรงสีฟัน", "", "แปรงสีฟัน toothbrush toothbrushes"],
-  detergent: ["น้ำยาซักผ้า", "", "น้ำยาซักผ้า ผงซักฟอก detergent"],
+  detergent: ["น้ำยาซักผ้า", "", "น้ำยาซักผ้า detergent"],
+  washpowder: ["ผงซักฟอก", "", "ผงซักฟอก ผงซักผ้า washing_powder laundry_powder"],
   tissue: ["ทิชชู่", "", "กระดาษทิชชู่ กระดาษทิชชู ทิชชู่ ทิชชู กระดาษชำระ tissue"],
   coffee: ["กาแฟ", "", "กาแฟ coffee"],
   snack: ["ขนม", "", "ขนม snack"],
@@ -157,6 +158,8 @@ export function commonKeywords(keywords) {
   const extra = [...traits].map((trait) => (SOUND.has(id) && trait === "wireless" ? "บลูทูธ" : TRAITS[trait][0])).join("");
   return [PRODUCTS[id][0] + extra, ...rest].join(" ");
 }
+
+export const knowsProduct = (text) => analyze(text).products.length > 0;
 
 // Whether a search names a brand: "ลิป dior", "airpods". Brands are the words in Latin letters
 // that are not a kind of product (Thai names of known brands are turned into those first).

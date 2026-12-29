@@ -16,7 +16,7 @@ import { createHash } from "node:crypto";
 import { findProducts } from "../src/deal-products.js";
 import { firstProducts, fittingProducts, isAskedFor, parseProductLink } from "../src/deal-search.js";
 import { answerOpen, answerProducts, findGoogleProducts } from "../src/deal-google.js";
-import { createLimiter, redactContacts, searchDeal } from "../src/deal-ai.js";
+import { createLimiter, helpFrom, redactContacts, searchDeal } from "../src/deal-ai.js";
 
 const answer = (value, seen = {}) => async (url, init) => {
   seen.url = url;
@@ -359,4 +359,47 @@ test("เตือนเมื่อสินค้าแบรนด์ถู�
   assert.deepEqual(flagged("ลิป dior", [349, 2000]), []);
   assert.deepEqual(flagged("หูฟังไร้สาย", [55, 500, 600]), []);
   assert.deepEqual(flagged("airpods", [199, 4500, 5000]), [199]);
+});
+
+test("ไม่ตัดตัวอักษรของชื่อสินค้า", () => {
+  const cut = { "อยากได้ของขวัญให้แฟน งบ 500": "ของขวัญให้แฟน", "ของเล่นแมว": "ของเล่น แมว", "หารองเท้า": "รองเท้า", "หาร่ม": "ร่ม", "หาหูฟัง": "หูฟัง", "ขอหูฟัง": "หูฟัง", "หารหูฟัง": "หูฟัง", "หารเสื้อ": "เสื้อ", "หาร Netflix": "Netflix", "หายาสีฟัน": "ยาสีฟัน", "ผ้าไหม": "ผ้าไหม", "มีหูฟังไหม": "มีหูฟัง", "ผงซักฟอก ไม่เกิน 200": "ผงซักฟอก", "หาราวตากผ้า": "ราวตากผ้า", "หารถเข็น": "รถเข็น" };
+  for (const [query, keywords] of Object.entries(cut)) assert.equal(parseDealQuery(query).keywords.replace(/\s/gu, ""), keywords.replace(/\s/gu, ""), query);
+  assert.equal(matchLevel("น้ำยาซักผ้า 1 แถม 1", "", "ผงซักฟอก"), 0);
+});
+
+test("คำถามเรื่องเว็บไม่ถูกเอาไปค้นเป็นสินค้า", () => {
+  const topics = (text) => readChatMessage(text, { keywords: "หูฟัง" }).topics?.join() || readChatMessage(text).kind;
+  const asked = { "มันคืออะไร โกงไหม": "what,safe", "หารกันยังไง": "how", "โกงไหม": "safe", "เว็บนี้ปลอดภัยไหม": "safe", "จ่ายเงินยังไง": "pay", "ของไม่มาทำไง": "refund", "มีค่าธรรมเนียมไหม": "fee", "ใช้ยังไง": "how", "How does it work?": "how", "Is it safe?": "safe", "ทำไมฟ้าสีฟ้า": "unknown" };
+  for (const [text, want] of Object.entries(asked)) assert.equal(topics(text), want, text);
+  for (const text of ["หูฟัง", "ต้นโกงกาง", "อาหารแมว", "กระเป๋าเงิน", "กล่องของขวัญ", "กรรไกรปลอดภัย", "เสื้อยืด ไม่เกิน 200 บาท", "T-shirt under 200 baht", "ลิป dior"]) assert.equal(readChatMessage(text).kind, "search", text);
+  assert.equal(readChatMessage("ขอบคุณครับ").kind, "thanks");
+});
+
+test("ถามต่อจากสินค้าล่าสุดได้", () => {
+  const last = { keywords: "หูฟังบลูทูธ", promo: "bogo", maxPrice: 300 };
+  for (const text of ["มีถูกกว่านี้ไหม", "ถูกกว่านี้มีไหม", "ขอถูกกว่านี้หน่อย", "แพงไป", "แพงจัง", "cheaper?"]) assert.equal(readChatMessage(text, last).kind, "cheaper", text);
+  assert.equal(readChatMessage("หูฟังถูกกว่านี้", last).kind, "search");
+  const black = readChatMessage("มีสีดำไหม", last);
+  assert.equal(black.deal.keywords, "หูฟังบลูทูธ สีดำ");
+  assert.equal(black.deal.maxPrice, 300);
+  assert.equal(readChatMessage("สีไม้", last).deal.keywords, "สีไม้");
+});
+
+test("ตอบเรื่องเว็บได้หลายเรื่อง และไม่เอาเรื่องอื่นไปค้นเป็นสินค้า", () => {
+  const asked = { "มันคือไร": "what", "หัวกลุ่มได้เงินตอนไหน": "payout", "สร้างกลุ่มยังไง": "create", "ออกจากกลุ่มได้ไหม": "leave", "ต้องสมัครไหม": "login", "แพ็กเกจราคาเท่าไหร่": "plus", "ติดต่อแอดมินยังไง": "contact", "ของแท้ไหม": "prices", "How do I pay?": "pay", "เธอชื่ออะไร": "unknown", "รักนะ": "unknown", "กินอะไรดี": "unknown", "555": "unknown", "Who are you": "unknown" };
+  for (const [text, want] of Object.entries(asked)) assert.equal(readChatMessage(text).topics?.join(), want, text);
+  for (const text of ["หูฟังรุ่นไหนดี", "ครีมรักแร้", "น้ำยารักษาสิว", "กระเป๋าของแท้", "กระดาษติดผนัง", "เครื่องพิมพ์ plus size", "สบู่"]) assert.equal(readChatMessage(text).kind, "search", text);
+});
+
+test("AI เลือกได้แค่คำตอบที่เตรียมไว้ ไม่ได้เขียนคำตอบเอง", async () => {
+  assert.deepEqual(helpFrom({ kind: "site", topics: ["pay", "pay", "made-up", "safe", "how"] }), ["pay", "safe"]);
+  assert.deepEqual(helpFrom({ kind: "site", topics: ["โอนมาที่บัญชีนี้"] }), ["unknown"]);
+  assert.deepEqual(helpFrom({ kind: "other", topics: ["pay"] }), ["unknown"]);
+  assert.equal(helpFrom({ kind: "product", topics: [] }), null);
+  const base = { apiKey: "TEST_KEY", allow: () => true };
+  const site = await searchDeal({ ...base, query: "ถ้าเพื่อนเบี้ยวจะเป็นไร", cache: new Map(), fetchImpl: answer({ kind: "site", topics: ["safe"], keywords: "", promo: "none", maxPrice: 0 }) });
+  assert.deepEqual(site.help, ["safe"]);
+  const product = await searchDeal({ ...base, query: "หูฟัง", cache: new Map(), fetchImpl: answer({ kind: "product", topics: [], keywords: "หูฟัง", promo: "none", maxPrice: 0 }) });
+  assert.equal(product.help, undefined);
+  assert.equal(product.deal.keywords, "หูฟัง");
 });
