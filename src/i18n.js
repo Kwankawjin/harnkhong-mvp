@@ -2,6 +2,7 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
+  "ยังไม่เจอ {what} แต่เจอสินค้าที่ตรงชื่อตามนี้": "No {what} yet, but these match the product.",
   "เจอ {what} แล้ว กดชื่อสินค้าไปหน้าสินค้าได้เลย": "Found {what}. Tap a name to open the product.",
   "คลิปใน TikTok": "TikTok clip",
   "เช็คราคาที่ร้าน": "Check the price in the store",

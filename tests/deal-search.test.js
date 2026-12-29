@@ -14,7 +14,7 @@ import {
 import { commonKeywords, matchLevel } from "../src/search-words.js";
 import { createHash } from "node:crypto";
 import { findProducts } from "../src/deal-products.js";
-import { firstProducts, parseProductLink } from "../src/deal-search.js";
+import { firstProducts, fittingProducts, isAskedFor, parseProductLink } from "../src/deal-search.js";
 import { answerOpen, answerProducts, findGoogleProducts } from "../src/deal-google.js";
 import { createLimiter, redactContacts, searchDeal } from "../src/deal-ai.js";
 
@@ -325,4 +325,24 @@ test("ร้านที่ไม่มีราคาได้ลิงก์�
   const calls = urls.length;
   await ask(null);
   assert.equal(urls.length, calls);
+});
+
+test("สินค้าต้องตรงชนิดและยี่ห้อที่ขอ", () => {
+  const fits = (query, name) => isAskedFor(name, parseDealQuery(query));
+  const right = [
+    ["ลิป dior", "Dior Addict Lip Glow 3.2g"], ["ลิป dior", "ดิออร์ ลิปสติก Rouge"], ["ลิป dior", "เซ็ตลิป Dior แท้"], ["ลิปดิออร์", "DIOR ลิปบาล์ม"],
+    ["หูฟัง", "โปร 1แถม1 หูฟังไร้สาย"], ["หูฟัง sony", "หูฟังโซนี่ WH-CH520"], ["jeans", "กางเกงยีนส์ 1 แถม 1"],
+  ];
+  const wrong = [
+    ["ลิป dior", "1 แถม 1 (ได้ 2 ขวด) #น้ำหอมดีว่า 35 มล. กลิ่นฮิต จัดโปรสุดคุ้ม"], ["ลิป dior", "น้ำหอม Dior Sauvage"], ["ลิป dior", "ลิปสติก MAC 1 แถม 1"],
+    ["ลิป", "คลิปหนีบกระดาษ 1 แถม 1"], ["ลิป", "หลอดไฟฟิลิปส์"], ["หูฟัง", "จุกหูฟัง 1 แถม 1"], ["หูฟัง sony", "หูฟัง JBL 1 แถม 1"], ["jeans", "เสื้อยีนส์"],
+  ];
+  for (const [query, name] of right) assert.equal(fits(query, name), true, `${query} -> ${name}`);
+  for (const [query, name] of wrong) assert.equal(fits(query, name), false, `${query} -> ${name}`);
+});
+test("ร้านที่ไม่มี 1 แถม 1 ได้สินค้าที่ตรงแทน และมีป้ายบอก", () => {
+  const lip = parseDealQuery("ลิป dior");
+  const list = [["น้ำหอม 1 แถม 1", 210, "Shopee"], ["Dior Lip Glow", 1500, "Shopee"], ["ลิป Dior", 900, "Lazada"], ["ลิป Dior 1 แถม 1", 1800, "Lazada"]]
+    .map(([name, price, store], i) => ({ name, price, store, link: store === "Shopee" ? `https://shopee.co.th/x-i.1.${i}` : `https://www.lazada.co.th/products/x-${i}.html` }));
+  assert.deepEqual(cleanProducts(fittingProducts(list, lip), lip).map((item) => [item.name, item.promo]), [["Dior Lip Glow", false], ["ลิป Dior 1 แถม 1", true]]);
 });

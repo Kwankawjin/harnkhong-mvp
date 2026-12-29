@@ -43,7 +43,11 @@ const PRODUCTS = {
   glasses: ["แว่นตา", "", "แว่นตา แว่น glasses eyeglasses"],
   sunglasses: ["แว่นกันแดด", "glasses", "แว่นกันแดด แว่นตากันแดด sunglasses"],
   sunscreen: ["ครีมกันแดด", "", "ครีมกันแดด กันแดด sunscreen sunblock sun_cream"],
-  lipstick: ["ลิปสติก", "", "ลิปสติก ลิปสติค lipstick"],
+  lip: ["ลิป", "", "ลิป lip"],
+  lipstick: ["ลิปสติก", "lip", "ลิปสติก ลิปสติค lipstick"],
+  lipgloss: ["ลิปกลอส", "lip", "ลิปกลอส lip_gloss lipgloss"],
+  liptint: ["ลิปทินท์", "lip", "ลิปทินท์ ลิปทินต์ ลิปทิ้นท์ lip_tint"],
+  lipbalm: ["ลิปบาล์ม", "lip", "ลิปบาล์ม ลิปมัน lip_balm"],
   serum: ["เซรั่ม", "", "เซรั่ม เซรัม serum"],
   perfume: ["น้ำหอม", "", "น้ำหอม perfume"],
   shampoo: ["แชมพู", "", "แชมพู ยาสระผม shampoo"],
@@ -65,8 +69,19 @@ const PRODUCTS = {
   spotify: ["Spotify", "", "spotify สปอติฟาย"],
   youtube: ["YouTube", "", "youtube ยูทูป ยูทูบ"],
   // Things for a product, not the product: "เคสหูฟัง" is not a pair of headphones.
-  accessory: ["เคส", "", "เคส case ฟิล์ม แผ่นรองเมาส์ ที่รองเมาส์ mousepad mouse_pad"],
+  accessory: ["เคส", "", "เคส case ฟิล์ม แผ่นรองเมาส์ ที่รองเมาส์ mousepad mouse_pad จุกหูฟัง ซิลิโคนหูฟัง ฟองน้ำหูฟัง กล่องหูฟัง สายหูฟัง"],
 };
+// Brands written in Thai, so "ดิออร์" and "dior" are the same word.
+const BRANDS = Object.entries({
+  ดิออร์: "dior", ชาแนล: "chanel", ลอรีอัล: "loreal", เมย์เบลลีน: "maybelline", นีเวีย: "nivea",
+  ซัมซุง: "samsung", โซนี่: "sony", เสี่ยวหมี่: "xiaomi", หัวเว่ย: "huawei", ออปโป้: "oppo", วีโว่: "vivo",
+  ไนกี้: "nike", ไนกี: "nike", อาดิดาส: "adidas", ลีวายส์: "levis", ยูนิโคล่: "uniqlo",
+});
+const oneBrandName = (text) =>
+  BRANDS.reduce((result, [thai, name]) => result.replaceAll(thai, ` ${name} `), text).replace(/l['’]or[eé]al/gu, "loreal").replace(/levi['’]s/gu, "levis");
+// Short Thai words that hide inside others (คลิป, สลิป, ทิวลิป, ฟิลิปส์).
+const GUARDED = { ลิป: "(?<![คสฟวิ])ลิป(?!ซิง|ส์)" };
+
 // Words that already say more than the product. "brand" words are kept as typed in store searches.
 const SPECIAL = [
   ["headphone", "wireless", "", "เอียร์บัด earbud tws true_wireless ทรูไวเลส ทรูไวร์เลส"],
@@ -91,7 +106,7 @@ const latin = (word) => /^[a-z]/u.test(word);
 const FINDER = new RegExp(
   [...words.keys()]
     .sort((x, y) => y.length - x.length)
-    .map((word) => (latin(word) ? `(?<![a-z0-9])${word.replaceAll(" ", "[\\s-]?")}s?(?![a-z0-9])` : word))
+    .map((word) => (latin(word) ? `(?<![a-z0-9])${word.replaceAll(" ", "[\\s-]?")}s?(?![a-z0-9])` : GUARDED[word] || word))
     .join("|"),
   "gu",
 );
@@ -102,7 +117,7 @@ const lookup = (found) => {
 };
 
 function analyze(text) {
-  const plain = String(text || "").toLocaleLowerCase().normalize("NFC").replace(/แบบ|ชนิด/gu, " ").replace(/\s+/gu, " ").trim();
+  const plain = oneBrandName(String(text || "").toLocaleLowerCase().normalize("NFC")).replace(/แบบ|ชนิด/gu, " ").replace(/\s+/gu, " ").trim();
   const products = [], traits = new Set();
   let rest = "", end = 0, glued = false, brand = false;
   for (const match of plain.matchAll(FINDER)) {

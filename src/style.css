@@ -14728,3 +14728,5 @@ body:has(.explore-page) .harnkhong-doodle-footer { margin-top: 28px; }
 @media (prefers-reduced-motion: reduce) {
   .deal-ring::before, .deal-dots i { animation: none; }
 }
+
+.deal-row-copy small:empty { display: none; }

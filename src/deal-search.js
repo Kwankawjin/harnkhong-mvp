@@ -1,7 +1,7 @@
 // Deal search rules shared by the browser and the server. No network calls and no
 // secrets here: the page works from this file alone when the AI is not set up.
 
-import { commonKeywords } from "./search-words.js";
+import { commonKeywords, matchLevel } from "./search-words.js";
 
 export const MAX_QUERY_LENGTH = 120;
 
@@ -22,6 +22,19 @@ export const PROMOS = Object.freeze(["bogo", "discount", "none"]);
 const autoPromo = (promo, keywords) =>
   SUBSCRIPTIONS.test(keywords) ? "none" : promo === "discount" ? "discount" : "bogo";
 export const saysBogo = (name) => String(name || "").search(BOGO) >= 0;
+
+// A store answers with whatever is popular, so the name must be the thing that was asked for:
+// the kind of product and every other word, such as the brand.
+export const isAskedFor = (name, deal) => matchLevel(name, "", deal.keywords) === 2;
+
+// What each store has for this search. Buy-1-get-1 wins; a store without one keeps the right
+// product, marked by cleanProducts, rather than the wrong product with the promotion.
+export function fittingProducts(list, deal) {
+  const fits = list.filter((item) => isAskedFor(item.name, deal));
+  if (deal.promo !== "bogo") return fits;
+  const withPromo = new Set(fits.filter((item) => saysBogo(item.name)).map((item) => item.store));
+  return fits.filter((item) => saysBogo(item.name) || !withPromo.has(item.store));
+}
 
 const tidy = (text) => String(text ?? "").replace(/\s+/gu, " ").trim();
 
@@ -129,7 +142,7 @@ export function firstProducts(list, deal) {
   const first = {};
   for (const item of Array.isArray(list) ? list : []) {
     const link = parseProductLink(item?.link), name = tidy(item?.name).slice(0, 160);
-    if (!link || !name) continue;
+    if (!link || !name || !isAskedFor(name, deal)) continue;
     const promo = deal?.promo !== "bogo" || saysBogo(name);
     const rank = (promo ? 0 : 2) + (link.clip ? 1 : 0);
     if (first[link.store] && first[link.store].rank <= rank) continue;
@@ -166,6 +179,7 @@ export function cleanProducts(list, deal) {
       return {
         name: tidy(item?.name).slice(0, 160),
         price: Number.isFinite(price) && price > 0 ? price : null,
+        promo: deal?.promo !== "bogo" || saysBogo(item?.name),
         image: httpsUrl(item?.image),
         shop: tidy(item?.shop).slice(0, 80),
         link: link?.url || "",

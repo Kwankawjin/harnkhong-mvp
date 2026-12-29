@@ -7,7 +7,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createLimiter, redactContacts } from "./deal-ai.js";
 import { findProducts } from "./deal-products.js";
-import { cleanProducts, cleanQuery, firstProducts, isSubscriptionSearch, normalizeDeal, parseProductLink, parseStoreLink, saysBogo, storeLinks, storeOfSource, storeSearchText } from "./deal-search.js";
+import { cleanProducts, cleanQuery, firstProducts, fittingProducts, isSubscriptionSearch, normalizeDeal, parseProductLink, parseStoreLink, storeLinks, storeOfSource, storeSearchText } from "./deal-search.js";
 
 const ENDPOINT = "https://serpapi.com/search.json";
 const TIMEOUT_MS = 9000;
@@ -68,7 +68,6 @@ export async function findGoogleProducts({ deal, apiKey = process.env.SERPAPI_KE
     const store = storeOfSource(item?.source);
     const token = item?.immersive_product_page_token;
     if (!store || typeof token !== "string" || !token || token.length > MAX_TOKEN) return [];
-    if (deal.promo === "bogo" && !saysBogo(item.title)) return [];
     return [{
       name: item.title,
       price: Number(item.extracted_price),
@@ -78,7 +77,7 @@ export async function findGoogleProducts({ deal, apiKey = process.env.SERPAPI_KE
       open: `/api/deal-open?${new URLSearchParams({ s: store, t: token, k: sign(apiKey, store, token), q: cleanQuery(item.title) })}`,
     }];
   });
-  return remember(cache, key, cleanProducts(products, { ...deal, maxPrice: null }), now);
+  return remember(cache, key, cleanProducts(fittingProducts(products, deal), { ...deal, maxPrice: null }), now);
 }
 
 const SITES = { TikTok: "tiktok.com", Shopee: "shopee.co.th", Lazada: "lazada.co.th" };
@@ -124,7 +123,7 @@ export async function answerProducts({ params, client, options = {} }) {
   if (isSubscriptionSearch(deal)) return { status: 200, headers: ONE_DAY, body: { products: null } };
   const allow = () => defaultSearchLimit(client);
   const [shopee, google] = await Promise.all([findProducts({ deal, allow, ...options }), findGoogleProducts({ deal, allow, ...options })]);
-  const products = shopee || google ? cleanProducts([...(shopee || []), ...(google || [])], deal) : null;
+  const products = shopee || google ? cleanProducts(fittingProducts([...(shopee || []), ...(google || [])], deal), deal) : null;
   // Without an answer from Google there is no quota or no key, so a second search is pointless.
   const missing = google ? Object.keys(SITES).filter((store) => !products.some((item) => item.store === store && item.price !== null)) : [];
   const first = await findFirstProducts({ deal, stores: missing, allow: () => defaultFirstLimit(client), ...options });
