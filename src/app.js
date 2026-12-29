@@ -18,7 +18,7 @@ import {
   storeLinks,
   MAX_QUERY_LENGTH,
 } from "./deal-search.js";
-import { matchLevel } from "./search-words.js";
+import { knowsProduct, matchLevel } from "./search-words.js";
 import {
   demoAccount,
   editProfile,
@@ -2860,19 +2860,53 @@ function dealGroupRow({ g, price, level }) {
   const image = isLocalImage(g.images?.[0]) ? `<img src="${g.images[0]}" alt="" loading="lazy"/>` : `<span class="deal-picture-blank">${icon("users", 26)}</span>`;
   return `<li class="deal-row">${image}<div class="deal-row-copy"><b>${escape(g.name)}</b><span><strong>${money(price)}</strong> ${sale ? t("/ชิ้น") : units ? t("/ส่วน") : t("/คน")}</span><small>${level === 1 ? `${t("ใกล้เคียง")} · ` : ""}${left}${g.billing === "monthly" ? ` · ${t("รายเดือน")}` : ""}</small></div>${a(`/groups/${encodeURIComponent(g.id)}`, member ? t("ดูกลุ่ม") : sale ? t("ดูสินค้า / ซื้อ") : t("เข้าร่วมเลย"), `button ${member ? "outline" : "primary"}`)}</li>`;
 }
-function dealReply({ deal, ai, products, first, loading, note }) {
+// Answers about the site. Same facts as the "why" section and the group page.
+const DEAL_HELP = {
+  what: "HarnKhong คือเว็บหาคนมาหารค่าสินค้าหรือแอปรายเดือน เช่น ซื้อ 1 แถม 1 แล้วแบ่งกันคนละชิ้น ส่วนแชตนี้ช่วยหาของมาหารให้",
+  safe: "เวลาหารผ่านกลุ่มในเว็บนี้ เงินจะพักไว้ที่กองกลาง ไม่ได้โอนตรงให้หัวกลุ่ม และแอดมินตรวจสลิปทุกใบ หัวกลุ่มได้เงินเมื่อคุณยืนยันว่าได้ของ หรือครบ {days} วันโดยไม่มีการแจ้งปัญหา ส่วนของที่กดไปซื้อเองที่ร้าน ร้านนั้นเป็นคนดูแล",
+  refund: "ถ้าของไม่มาหรือไม่ตรงปก ให้กด “แจ้งปัญหา” ในหน้ากลุ่มภายใน {days} วันหลังส่งของ เงินจะพักไว้ก่อน แล้วทีมงานจะตรวจสอบและตัดสินว่าคืนเงินหรือไม่",
+  fee: "ผู้ร่วมซื้อไม่เสียค่าธรรมเนียม หัวกลุ่มถูกหัก 2% จากเงินที่ได้รับ",
+  pay: "เข้ากลุ่มและยืนยันยอดก่อน แล้วสแกน QR โอนเข้ากองกลางและแนบสลิป แอดมินจะตรวจยอดให้",
+  how: "1. เลือกกลุ่มที่เปิดอยู่ หรือกด “หาคนหาร” เพื่อเปิดกลุ่มใหม่ 2. ยืนยันยอด 3. โอนเข้ากองกลางแล้วแนบสลิป 4. ได้ของแล้วกดยืนยัน หัวกลุ่มถึงจะได้เงิน",
+  payout: "หัวกลุ่มออกเงินซื้อของไปก่อน แล้วได้เงินเมื่อสมาชิกยืนยันว่าได้ของ หรือครบ {days} วันหลังส่งโดยไม่มีการแจ้งปัญหา หักค่าคอม 2%",
+  create: "กด “หาคนหาร” ที่สินค้าในแชตนี้ วางลิงก์สินค้า หรือกด “สร้างกลุ่มหารของ” จากนั้นเข้าสู่ระบบ ตั้งราคาและจำนวนที่นั่ง แล้วแชร์ลิงก์ชวนเพื่อน",
+  leave: "กด “ออกจากกลุ่ม” ในหน้ากลุ่มได้ ถ้ายังไม่ถูกล็อก ยอดของคนที่เหลืออาจถูกคิดใหม่ และถ้าจะกลับเข้ามาต้องรอที่ว่าง ส่วนหัวกลุ่มต้องโอนสิทธิ์ให้คนอื่นก่อน",
+  login: "ดูกลุ่มและหาของในแชตได้เลยไม่ต้องสมัคร แต่ถ้าจะเข้าร่วมหรือสร้างกลุ่มต้องเข้าสู่ระบบก่อน ใช้ Google หรืออีเมลก็ได้",
+  plus: "แพ็กเกจฟรีจัดการพร้อมกันได้ 2 กลุ่ม ส่วน Plus เดือนละ ฿49 จัดการได้ 5 กลุ่ม บางฟีเจอร์ของ Plus ยังขึ้นว่าเร็วๆ นี้ ดูทั้งหมดได้ในหน้าแพ็กเกจ",
+  contact: "ติดต่อทีมงานได้ที่อีเมล harnkhong@gmail.com หรือโทร 061-545-0471 และมี LINE กับ Instagram อยู่ท้ายหน้าเว็บ",
+  prices: "ราคาในแชตมาจากผลค้นหาสินค้าของ Google อาจเปลี่ยนหรือหมดโปรแล้ว และเว็บไม่ได้ตรวจว่าสินค้าเป็นของแท้ เช็คราคา รีวิว และร้านก่อนซื้อทุกครั้ง",
+  unknown: "ไม่เข้าใจคำถามนี้ ผู้ช่วยตอบได้เฉพาะเรื่องเว็บ HarnKhong และช่วยหาของมาหาร ลองกดคำถามด้านล่าง หรือพิมพ์ชื่อสินค้ามาได้เลย",
+};
+const DEAL_QUESTIONS = ["หารกันยังไง", "จ่ายเงินยังไง", "โกงไหม"];
+const DEAL_STARTERS = ["หูฟังไร้สาย 1 แถม 1", "เสื้อยืด ไม่เกิน 200 บาท", "หาร Netflix", ...DEAL_QUESTIONS];
+const dealStarters = (list = DEAL_STARTERS) => `<div class="deal-starters">${list.map((text) => `<button type="button" data-deal-ask="${escape(t(text))}">${t(text)}</button>`).join("")}</div>`;
+// "Anything cheaper?" is answered from the last search, without a new one.
+function dealCheaper({ deal, products, first, loading }) {
+  const stores = cheapestByStore(products, deal), priced = stores.map((store) => store.product).filter(Boolean).sort((x, y) => x.price - y.price);
+  const what = escape(deal.keywords), links = stores.filter((store) => store.sorted);
+  return `<p>${loading ? t("ยังค้นราคา {what} อยู่ รอสักครู่", { what }) : priced.length ? t("{what} ที่ถูกสุดเท่าที่เจอคือชิ้นนี้ ร้านอาจมีที่ถูกกว่า ลองเปิดดูแบบเรียงราคาได้", { what }) : t("ยังไม่มีราคา {what} ให้เทียบ ลองเปิดดูที่ร้านแบบเรียงราคาได้", { what })}</p>
+    ${priced.length && !loading ? `<ul class="deal-links">${dealProductRow(priced[0])}</ul>` : ""}
+    <p class="deal-self">${t("เปิดดูแบบถูกสุดก่อน")}: ${links.map((link) => `<a href="${escape(link.href)}" target="_blank" rel="noopener noreferrer">${link.name}</a>`).join(" · ")}</p>`;
+}
+function dealReply({ deal, ai, products, first, loading, note, topics, about, starters, missed }) {
   if (loading) return `<div class="deal-thinking" role="status"><span class="deal-ring" aria-hidden="true"></span><span>${t("กำลังคิด")}</span><span class="deal-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
-  if (note) return `<p>${t(note)}</p>`;
-  const what = escape([deal.keywords, deal.promo === "bogo" ? t("1 แถม 1") : deal.promo === "discount" ? t("ลดราคา") : "", deal.maxPrice ? t("งบไม่เกิน {amount} บาท", { amount: deal.maxPrice.toLocaleString("en-US") }) : ""].filter(Boolean).join(" "));
+  if (topics) return topics.map((topic) => `<p>${t(DEAL_HELP[topic], { days: AUTO_RECEIPT_DAYS })}</p>`).join("") + (topics.includes("unknown") ? dealStarters(DEAL_QUESTIONS) : "");
+  if (about) return dealCheaper(about);
+  if (note) return `<p>${t(note)}</p>${starters ? dealStarters() : ""}`;
   const groups = dealGroups(deal);
   const groupPart = groups.length ? `<p>${groups[0].level === 2 ? t("มีกลุ่มเปิดหารอยู่ {count} กลุ่ม เข้าร่วมได้เลย ไม่ต้องเปิดใหม่", { count: groups.length }) : t("ยังไม่มีกลุ่มที่ตรงเป๊ะ แต่มีกลุ่มใกล้เคียง {count} กลุ่ม", { count: groups.length })}</p><ul class="deal-links deal-groups">${groups.slice(0, 3).map(dealGroupRow).join("")}</ul>${groups.length > 3 ? `<p>${a(`/explore?q=${encodeURIComponent(deal.keywords)}`, t("ดูกลุ่มทั้งหมด"))}</p>` : ""}` : "";
   if (isSubscriptionSearch(deal)) return groupPart || `<p>${t("ยังไม่มีกลุ่มที่ตรงกับคำค้นนี้")} ${a("/requests/new", t("โพสต์หาของหาร"))}</p>`;
+  if (missed && !groups.length) return `<p>${t("ไม่เข้าใจ “{what}” หรือยังหาสินค้านี้ไม่เจอ ลองพิมพ์ชื่อสินค้าให้สั้นลง หรือกดคำถามด้านล่าง", { what: escape(deal.keywords) })}</p>${dealStarters(DEAL_QUESTIONS)}<p class="deal-self">${t("อยากหาเอง?")} ${storeLinks(deal).map((link) => `<a href="${escape(link.href)}" target="_blank" rel="noopener noreferrer">${link.name}</a>`).join(" · ")}</p>`;
   const stores = cheapestByStore(products, deal), firstOf = (name) => (first || []).find((item) => item.store === name), found = stores.some((store) => store.product), linked = stores.some((store) => firstOf(store.name)), promoFound = stores.some((store) => (store.product || firstOf(store.name))?.promo);
+  // A product without a price may be over the budget, so the budget is not claimed for it.
+  const amount = deal.maxPrice?.toLocaleString("en-US"), unpriced = stores.some((store) => !store.product && firstOf(store.name));
+  const what = escape([deal.keywords, deal.promo === "bogo" ? t("1 แถม 1") : deal.promo === "discount" ? t("ลดราคา") : "", amount && !unpriced ? t("งบไม่เกิน {amount} บาท", { amount }) : ""].filter(Boolean).join(" "));
   const best = new Set(stores.map((store) => store.product)), more = (products || []).filter((item) => !best.has(item));
   const rows = stores.map(({ name, href, sorted, product }) => product ? dealProductRow(product, name)
     : firstOf(name) ? dealProductRow(firstOf(name), name)
     : `<li class="deal-row"><span class="deal-picture-blank">${icon("tag", 22)}</span><div class="deal-row-copy"><b>${name}</b><small>${t("ยังไม่มีราคาจากร้านนี้")}</small></div><a class="button outline" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${sorted ? t("เปิดดูแบบถูกสุดก่อน") : t("เปิดดูที่ร้าน")}</a></li>`);
   return `${groupPart}<p>${groupPart && found ? `${t("หรือถ้าอยากเปิดกลุ่มใหม่")} ` : ""}${(found || linked) && !promoFound ? t("ยังไม่เจอ {what} แต่เจอสินค้าที่ตรงชื่อตามนี้", { what }) : found ? t("เจอ {what} แล้ว ถูกสุดที่เจอของแต่ละร้านตามนี้", { what }) : linked ? t("เจอ {what} แล้ว กดชื่อสินค้าไปหน้าสินค้าได้เลย", { what }) : t("ยังดึงราคา {what} มาให้ไม่ได้ กดเข้าไปดูที่ร้านได้เลย", { what })}${ai ? ` <small>${t("จัดคำค้นด้วย Gemini")}</small>` : ""}</p>
+    ${amount && unpriced ? `<p>${t("ชิ้นที่ยังไม่มีราคาอาจเกินงบ {amount} บาท เช็คราคาที่ร้านก่อนซื้อ", { amount })}</p>` : ""}
     <ul class="deal-links">${rows.join("")}</ul>
     ${more.length ? `<details class="deal-more"><summary>${t("ตัวเลือกอื่น")} (${more.length})</summary><ul class="deal-links">${more.map((item) => dealProductRow(item)).join("")}</ul></details>` : ""}
     <p>${t("สนใจชิ้นไหนกด “หาคนหาร” หรือคัดลอกลิงก์สินค้ามาวางในแชตนี้ แล้วจะพาไปสร้างกลุ่มให้เลย")}</p>
@@ -2897,6 +2931,7 @@ const DEAL_WORDS_MS = 10_000, DEAL_PRICES_MS = 25_000;
 function finishDealTurn(message) {
   message.loading = false;
   showDealTurn(message);
+  dealChat.filter((later) => later.about === message).forEach(showDealTurn);
   softMove(document.querySelector(`#deal-log [data-turn="${dealChat.indexOf(message)}"] .deal-bubble:last-child`),
     [{ opacity: 0, transform: "translateY(18px) scale(.97)" }, { opacity: 1, transform: "none" }], 520);
 }
@@ -2904,6 +2939,20 @@ function addDealNote(text, note) {
   const message = { text, note };
   dealChat.push(message);
   return message;
+}
+// Every message except a store link: a search, a question, or something we could not read.
+function answerDealMessage(text, read) {
+  if (read.kind === "search") return addDealSearch(text, read);
+  if (read.kind === "help" || read.kind === "cheaper") {
+    const message = read.kind === "help" ? { text, topics: read.topics } : { text, about: dealChat.findLast((earlier) => earlier.deal) };
+    dealChat.push(message);
+    if (read.topics?.includes("unknown")) {
+      message.loading = true;
+      void loadDeal(message, cleanQuery(text));
+    }
+    return message;
+  }
+  return addDealNote(text, read.kind === "badLink" ? "ใช้ได้เฉพาะลิงก์จาก Shopee, Lazada หรือ TikTok" : read.kind === "thanks" ? "ยินดีเลย อยากหาอะไรอีก พิมพ์ชื่อสินค้ามาได้" : "บอกชื่อสินค้าที่อยากได้มาได้เลย เช่น เสื้อ หูฟัง ครีมกันแดด");
 }
 function addDealSearch(text, { query, deal }) {
   const message = { text, deal, ai: false, products: null, loading: true };
@@ -2921,19 +2970,28 @@ async function loadDeal(message, query) {
       signal: AbortSignal.timeout(DEAL_WORDS_MS),
     });
     const answer = await response.json();
-    if (response.ok && answer?.ai === true && answer.deal) {
+    const help = answer?.ai === true && Array.isArray(answer.help) ? answer.help.filter((topic) => Object.hasOwn(DEAL_HELP, topic)) : [];
+    if (response.ok && help.length) {
+      message.topics = help;
+      delete message.deal;
+      dealChat.filter((later) => later.about === message).forEach((later) => { later.topics = ["unknown"]; });
+    } else if (response.ok && answer?.ai === true && answer.deal?.keywords) {
+      delete message.topics;
       message.ai = true;
       message.deal = normalizeDeal(answer.deal, query);
     }
   } catch {
     /* The built-in rules already understood the search. */
   }
+  if (message.topics) return finishDealTurn(message);
   try {
     if (!isSubscriptionSearch(message.deal)) {
       const response = await fetch(`/api/deal-products?${new URLSearchParams({ q: message.deal.keywords.toLocaleLowerCase(), p: message.deal.promo })}`, { signal: AbortSignal.timeout(DEAL_PRICES_MS) });
       const answer = await response.json();
       if (response.ok && Array.isArray(answer?.products)) message.products = cleanProducts(answer.products, message.deal);
       if (response.ok) message.first = firstProducts(answer?.first, message.deal);
+      // null means the stores could not be asked, an empty list that they have nothing like it.
+      message.missed = response.ok && Array.isArray(answer?.products) && !answer.products.length && !message.first.length && !knowsProduct(message.deal.keywords);
     }
   } catch {
     /* The answer still opens each store's search. */
@@ -2949,17 +3007,18 @@ function createFromStoreLink(url) {
 function sendDealMessage(text) {
   const read = readChatMessage(text, lastDeal());
   if (read.kind === "link") return createFromStoreLink(read.url);
-  let message;
+  const message = answerDealMessage(text, read);
   if (read.kind === "search") {
-    message = addDealSearch(text, read);
     // A reload or a shared address asks the same thing again.
     dealChatQuery = read.query;
     history.replaceState(history.state, "", `/deals?q=${encodeURIComponent(read.query)}`);
-  } else {
-    message = addDealNote(text, read.kind === "badLink" ? "ใช้ได้เฉพาะลิงก์จาก Shopee, Lazada หรือ TikTok" : "บอกชื่อสินค้าที่อยากได้มาได้เลย เช่น เสื้อ หูฟัง ครีมกันแดด");
   }
   showDealTurn(message);
 }
+document.addEventListener("click", (event) => {
+  const starter = event.target.closest?.("[data-deal-ask]");
+  if (starter) sendDealMessage(starter.dataset.dealAsk);
+});
 document.addEventListener("input", (event) => {
   if (event.target.matches?.("#deal-chat-form input")) dealDraft = event.target.value;
 });
@@ -3060,12 +3119,10 @@ document.addEventListener("click", (event) => {
 });
 function dealsPage() {
   const q = cleanQuery(new URLSearchParams(location.search).get("q"));
-  if (!dealChat.length) dealChat.push({ text: "", note: "อยากหารอะไรดี? พิมพ์ชื่อสินค้ามาได้เลย เดี๋ยวหา 1 แถม 1 ที่ถูกที่สุดให้" });
+  if (!dealChat.length) dealChat.push({ text: "", note: "อยากหารอะไรดี? พิมพ์ชื่อสินค้ามาได้เลย เดี๋ยวหา 1 แถม 1 ที่ถูกที่สุดให้ หรือจะถามเรื่องเว็บก็ได้", starters: true });
   if (q && q !== dealChatQuery) {
     dealChatQuery = q;
-    const read = readChatMessage(q, lastDeal());
-    if (read.kind === "search") addDealSearch(q, read);
-    else addDealNote(q, "บอกชื่อสินค้าที่อยากได้มาได้เลย เช่น เสื้อ หูฟัง ครีมกันแดด");
+    answerDealMessage(q, readChatMessage(q, lastDeal()));
   }
   const shown = document.querySelector("#deal-log"), kept = shown?.childElementCount === dealChat.length ? shown.scrollTop : null;
   requestAnimationFrame(() => {
@@ -3077,7 +3134,7 @@ function dealsPage() {
   return `<section class="deal-chat" aria-labelledby="deal-chat-heading">
     <header><span>${icon("sparkles", 20)}</span><h1 id="deal-chat-heading">${t("ผู้ช่วยหาดีล")}</h1></header>
     <div id="deal-log" role="log" aria-live="polite" tabindex="0" aria-label="${t("ผู้ช่วยหาดีล")}">${dealChat.map(dealTurn).join("")}</div>
-    <form id="deal-chat-form"><input name="q" value="${escape(dealDraft)}" maxlength="1000" autocomplete="off" placeholder="${t("พิมพ์ชื่อสินค้า หรือวางลิงก์")}" aria-label="${t("พิมพ์ชื่อสินค้า หรือวางลิงก์")}"/><button class="button primary" type="submit">${t("ส่ง")}</button></form>
+    <form id="deal-chat-form"><input name="q" value="${escape(dealDraft)}" maxlength="1000" autocomplete="off" placeholder="${t("ถามเรื่องเว็บ พิมพ์ชื่อสินค้า หรือวางลิงก์")}" aria-label="${t("ถามเรื่องเว็บ พิมพ์ชื่อสินค้า หรือวางลิงก์")}"/><button class="button primary" type="submit">${t("ส่ง")}</button></form>
   </section>`;
 }
 function createPage() {
