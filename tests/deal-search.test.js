@@ -227,7 +227,7 @@ test("ลิงก์เปิดร้าน: ไปที่สินค้า
   assert.equal(params.get("t"), "tok/B+");
   const seen = {};
   const open = (stores, p = params) => answerOpen({ params: p, client: "a", options: { apiKey: "K", cache: new Map(), fetchImpl: serp({ product_results: { stores } }, seen) } });
-  const good = await open([{ link: "https://evil.example/", extracted_price: 1 }, { link: "https://shopee.co.th/p-i.1.2", extracted_price: 59 }]);
+  const good = await open([{ link: "https://evil.example/", extracted_price: 1 }, { link: `https://shopee.co.th/p-i.1.2?gads_t_sig=${"x".repeat(900)}`, extracted_price: 59 }]);
   assert.equal(good.status, 302);
   assert.equal(good.headers.Location, "https://shopee.co.th/p-i.1.2");
   const none = await open([{ link: "https://evil.example/" }]);

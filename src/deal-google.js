@@ -7,7 +7,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createLimiter, redactContacts } from "./deal-ai.js";
 import { findProducts } from "./deal-products.js";
-import { cleanProducts, cleanQuery, firstProducts, isSubscriptionSearch, normalizeDeal, parseStoreLink, saysBogo, storeLinks, storeOfSource, storeSearchText } from "./deal-search.js";
+import { cleanProducts, cleanQuery, firstProducts, isSubscriptionSearch, normalizeDeal, parseProductLink, parseStoreLink, saysBogo, storeLinks, storeOfSource, storeSearchText } from "./deal-search.js";
 
 const ENDPOINT = "https://serpapi.com/search.json";
 const TIMEOUT_MS = 9000;
@@ -106,7 +106,7 @@ export async function findStoreLink({ store, token, apiKey = process.env.SERPAPI
   if (!allow()) return null;
   const data = await ask({ engine: "google_immersive_product", page_token: token }, apiKey, fetchImpl);
   const offers = (Array.isArray(data?.product_results?.stores) ? data.product_results.stores : [])
-    .map((offer) => ({ link: parseStoreLink(offer?.link), price: Number(offer?.extracted_price) || Infinity }))
+    .map((offer) => ({ link: parseProductLink(offer?.link) || parseStoreLink(offer?.link), price: Number(offer?.extracted_price) || Infinity }))
     .filter((offer) => offer.link?.store === store)
     .sort((x, y) => (x.price === y.price ? 0 : x.price - y.price));
   return offers.length ? remember(cache, key, offers[0].link.url, now) : null;

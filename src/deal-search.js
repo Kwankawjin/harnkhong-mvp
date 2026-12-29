@@ -94,7 +94,7 @@ const STORE_HOSTS = [
 // Returns null for anything that is not an https link to one of the three stores.
 export function parseStoreLink(text) {
   const found = String(text || "").match(/https?:\/\/[^\s<>"']+/iu)?.[0];
-  if (!found || found.length > 500) return null;
+  if (!found || found.length > 2000) return null;
   let url;
   try {
     url = new URL(found);
