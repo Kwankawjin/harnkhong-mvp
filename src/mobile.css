@@ -586,3 +586,22 @@
     display: none;
   }
 }
+
+/* Hero blurb: phones and tablets (iPads included, at any width) get a shorter line that wraps.
+   Computers use a mouse or trackpad, so they keep the full one-line copy. */
+.hero-copy-short {
+  display: none;
+}
+@media (max-width: 959px), (hover: none) and (pointer: coarse) {
+  .hero-copy-full {
+    display: none;
+  }
+  .hero-copy-short {
+    display: inline;
+  }
+  :root .home-hero .hero-text > p {
+    max-width: 100%;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}

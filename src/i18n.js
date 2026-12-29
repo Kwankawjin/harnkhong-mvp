@@ -1598,6 +1598,7 @@ const labels = {
   "หลังโอนเงินจริงแล้ว แนบสลิป (ระบบย่อขนาดให้อัตโนมัติ) แล้วกดปุ่มด้านล่าง": "After transferring, attach your slip (auto-compressed) and submit below",
   "แอป / สตรีมมิ่ง": "Apps & Streaming",
   "แอปพรีเมียมรายเดือน": "monthly app subscriptions",
+  "หาร YouTube, Spotify, Netflix หรือสั่งของเป็นกลุ่ม เงินพักไว้ที่ตัวกลาง": "Split YouTube, Spotify, Netflix or group orders, with money held in escrow",
   "หาร YouTube, Spotify, Netflix, Canva หรือสินค้าเป็นกลุ่มแบบพักเงินตัวกลาง เห็นยอดชัดก่อนโอน ไม่ต้องเสี่ยงโดนเท": "Split YouTube, Spotify, Netflix, Canva or group orders with PromptPay escrow — transparent shares, zero scam anxiety",
   "ค้นหา YouTube, Spotify, Netflix, Canva หรือสินค้า...": "Search YouTube, Spotify, Netflix, Canva or items...",
   "พักเงินตัวกลาง PromptPay": "PromptPay escrow protection",
