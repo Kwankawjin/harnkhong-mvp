@@ -158,6 +158,13 @@ export function commonKeywords(keywords) {
   return [PRODUCTS[id][0] + extra, ...rest].join(" ");
 }
 
+// Whether a search names a brand: "ลิป dior", "airpods". Brands are the words in Latin letters
+// that are not a kind of product (Thai names of known brands are turned into those first).
+export function namesBrand(keywords) {
+  const { brand, rest } = analyze(keywords);
+  return brand || rest.some((word) => /^[a-z]{2,}/u.test(word));
+}
+
 // 2: what was asked for. 1: close (a wider kind, or a detail is missing). 0: something else.
 export function matchLevel(title, category, keywords) {
   const wanted = analyze(keywords);

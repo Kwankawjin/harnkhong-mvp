@@ -14730,3 +14730,4 @@ body:has(.explore-page) .harnkhong-doodle-footer { margin-top: 28px; }
 }
 
 .deal-row-copy small:empty { display: none; }
+.deal-warning { justify-self: start; padding: 2px 8px; border-radius: 6px; background: #fff0cc; color: #7a4300; font-weight: 700; }

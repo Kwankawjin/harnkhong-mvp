@@ -1,7 +1,7 @@
 // Deal search rules shared by the browser and the server. No network calls and no
 // secrets here: the page works from this file alone when the AI is not set up.
 
-import { commonKeywords, matchLevel } from "./search-words.js";
+import { commonKeywords, matchLevel, namesBrand } from "./search-words.js";
 
 export const MAX_QUERY_LENGTH = 120;
 
@@ -166,11 +166,20 @@ const httpsUrl = (value) => {
   }
 };
 
+// For a brand, a price under half of the middle price is worth a warning. It needs three prices
+// to compare, and says nothing about whether the product is real.
+function tooCheapBelow(items, deal) {
+  const prices = items.map((item) => item.price).filter((price) => price !== null).sort((x, y) => x - y);
+  if (prices.length < 3 || !deal?.keywords || !namesBrand(deal.keywords)) return 0;
+  const middle = prices.length >> 1;
+  return (prices.length % 2 ? prices[middle] : (prices[middle - 1] + prices[middle]) / 2) / 2;
+}
+
 // Store data is untrusted too. Used on the server and again in the browser before display.
 export function cleanProducts(list, deal) {
   if (!Array.isArray(list)) return [];
   const count = {};
-  return list
+  const items = list
     .map((item) => {
       const link = parseStoreLink(item?.link);
       const price = Number(item?.price);
@@ -188,7 +197,11 @@ export function cleanProducts(list, deal) {
         offerLink: parseStoreLink(item?.offerLink)?.url || link?.url || open,
       };
     })
-    .filter((item) => item.name && item.store && (!deal?.maxPrice || (item.price !== null && item.price <= deal.maxPrice)))
+    .filter((item) => item.name && item.store);
+  const limit = tooCheapBelow(items, deal);
+  return items
+    .map((item) => ({ ...item, tooCheap: item.price !== null && item.price < limit }))
+    .filter((item) => !deal?.maxPrice || (item.price !== null && item.price <= deal.maxPrice))
     .sort((x, y) => (x.price ?? Infinity) - (y.price ?? Infinity) || 0)
     .filter((item) => (count[item.store] = (count[item.store] || 0) + 1) <= PER_STORE);
 }

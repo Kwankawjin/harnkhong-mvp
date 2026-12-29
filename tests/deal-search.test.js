@@ -346,3 +346,17 @@ test("ร้านที่ไม่มี 1 แถม 1 ได้สินค�
     .map(([name, price, store], i) => ({ name, price, store, link: store === "Shopee" ? `https://shopee.co.th/x-i.1.${i}` : `https://www.lazada.co.th/products/x-${i}.html` }));
   assert.deepEqual(cleanProducts(fittingProducts(list, lip), lip).map((item) => [item.name, item.promo]), [["Dior Lip Glow", false], ["ลิป Dior 1 แถม 1", true]]);
 });
+
+test("เตือนเมื่อสินค้าแบรนด์ถูกผิดปกติ", () => {
+  const flagged = (query, prices) => {
+    const wanted = parseDealQuery(query);
+    return cleanProducts(prices.map((price, i) => ({ name: "x", price, link: `https://shopee.co.th/x-i.1.${i}` })), wanted).filter((item) => item.tooCheap).map((item) => item.price);
+  };
+  assert.deepEqual(flagged("ลิป dior", [349, 1000, 1824, 2000, 2150]), [349]);
+  assert.deepEqual(flagged("ลิปดิออร์", [349, 1824, 2000]), [349]);
+  assert.deepEqual(flagged("ลิป dior ไม่เกิน 500", [349, 1000, 1824, 2000, 2150]), [349]);
+  assert.deepEqual(flagged("ลิป dior", [1500, 1824, 2000]), []);
+  assert.deepEqual(flagged("ลิป dior", [349, 2000]), []);
+  assert.deepEqual(flagged("หูฟังไร้สาย", [55, 500, 600]), []);
+  assert.deepEqual(flagged("airpods", [199, 4500, 5000]), [199]);
+});
