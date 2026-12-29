@@ -19,6 +19,7 @@ import {
   MAX_QUERY_LENGTH,
 } from "./deal-search.js";
 import { knowsProduct, matchLevel } from "./search-words.js";
+import { applyMeta, pageMeta } from "./seo.js";
 import {
   demoAccount,
   editProfile,
@@ -5420,9 +5421,13 @@ function render() {
     });
   }
   document.documentElement.lang = locale;
-  document.title = "HarnKhong — " + t("หารของด้วยกัน");
-  document.querySelector('meta[name="description"]').content = t(
-    "แพลตฟอร์มหารของและบริการที่โปร่งใส",
+  const groupId = location.pathname.match(/^\/groups\/([^/]+)$/)?.[1];
+  applyMeta(
+    pageMeta(location.pathname, {
+      locale,
+      heading: document.querySelector("#main h1")?.textContent,
+      group: !groupId || groupsLoading || groupsError ? undefined : group(decodeURIComponent(groupId)) || null,
+    }),
   );
   document
     .querySelectorAll('[data-action="toggle-mockup-pw"]')
@@ -8962,6 +8967,9 @@ if (testMode) {
     location.href = "/";
   });
 }
+// "/explore/" is the same page as "/explore".
+if (/.\/$/.test(location.pathname))
+  history.replaceState(history.state, "", (location.pathname.replace(/\/+$/, "") || "/") + location.search + location.hash);
 render();
 if (supabaseConfigured) {
   refreshAuthProviders().then(() => {
