@@ -113,3 +113,16 @@ test("แสดงบาทและสตางค์ตรงจำนวน�
     assert.throws(() => bahtInput(amount), { code: "invalidSatang" });
   }
 });
+
+test("every prepared chat answer has an English version with the same markup", () => {
+  const source = readFileSync(new URL("../src/app.js", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const block = source.match(/const DEAL_HELP = \{\n[\s\S]*?\n\};\nconst DEAL_MISSED = .*\n/)[0];
+  const answers = [...block.matchAll(/"(?:[^"\\]|\\.)*"/g)].map((match) => JSON.parse(match[0]));
+  assert.equal(answers.length, 15);
+  for (const thai of answers) {
+    const english = translate("en", thai);
+    assert.notEqual(english, thai, thai);
+    assert.equal(english.split("\n").length, thai.split("\n").length, thai);
+    for (const text of [thai, english]) assert.equal(text.split("**").length % 2, 1, text);
+  }
+});

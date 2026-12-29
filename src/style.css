@@ -14734,3 +14734,14 @@ body:has(.explore-page) .harnkhong-doodle-footer { margin-top: 28px; }
 .deal-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .deal-starters button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--bg-card); color: var(--blue); font: inherit; font-weight: 700; cursor: pointer; }
 .deal-starters button:hover { border-color: var(--blue); }
+.deal-text > * { margin: 0; }
+.deal-text > * + * { margin-top: 8px; }
+.deal-bubble .deal-head { color: var(--blue); font-size: 1.1rem; font-weight: 700; line-height: 1.45; }
+.deal-text ul, .deal-text ol { display: grid; gap: 4px; padding-left: 1.3em; }
+.deal-text ul { list-style: disc; }
+.deal-text ol { list-style: decimal; }
+.deal-text li::marker { color: var(--blue); font-weight: 700; }
+.deal-text b { color: var(--navy); font-weight: 700; }
+.deal-bubble .deal-head b, .deal-what { color: var(--blue); }
+.deal-bubble .deal-note { padding: 8px 12px; border-radius: 8px; background: #fff0cc; color: #7a4300; font-size: .92rem; }
+.deal-note b { color: inherit; }
