@@ -6,6 +6,20 @@ import { paymentReminders, recentCycleHistory, cycleChanges, HISTORY_KEEP_DAYS }
 // The QR generator is only needed on payment screens, so it loads when first used.
 const loadQRCode = () => import("qrcode").then((module) => module.default || module);
 import {
+  cheapestByStore,
+  firstProducts,
+  cleanProducts,
+  cleanQuery,
+  isSubscriptionSearch,
+  normalizeDeal,
+  parseDealQuery,
+  parseStoreLink,
+  readChatMessage,
+  storeLinks,
+  MAX_QUERY_LENGTH,
+} from "./deal-search.js";
+import { matchLevel } from "./search-words.js";
+import {
   demoAccount,
   editProfile,
   readLocalImage,
@@ -1776,7 +1790,7 @@ function home() {
       <div class="hero-text">
         <h1><span class="sr-only" data-headline-accessible>${t("หาร")} ${currentHeadline}</span><span class="dynamic-headline headline-loop" aria-hidden="true" data-text-loop="${escape(JSON.stringify(headlines))}" data-static-text="${t("หาร")}"><span class="hero-headline-static">${t("หาร")}</span><span class="headline-rotator-slot"><span class="headline-rotator-measure">${widestHeadline}</span><span class="headline-rotator-window"><span class="headline-rotator-highlight"></span><span class="headline-rotator-current">${currentHeadline}</span><span class="headline-rotator-cursor"></span></span></span></span></h1>
         <p>${t("หาร YouTube, Spotify, Netflix, Canva หรือสินค้าเป็นกลุ่มแบบพักเงินตัวกลาง เห็นยอดชัดก่อนโอน ไม่ต้องเสี่ยงโดนเท")}</p>
-        <form class="hero-search" id="search-form"><span>${icon("search", 20)}</span><input name="q" placeholder="${t("ค้นหา YouTube, Spotify, Netflix, Canva หรือสินค้า...")}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}"/><button type="submit">${t("ค้นหา")}</button></form>
+        ${askBox()}
         <div class="hero-quick-tags"><span>${t("ค้นหายอดนิยม:")}</span><button type="button" class="hero-tag" data-action="quick-search" data-category="แอปพลิเคชันและเว็บไซต์" data-query="แอปพลิเคชันและเว็บไซต์">${t("แอปพลิเคชันและเว็บไซต์")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="เสื้อผ้าและแฟชั่น" data-query="เสื้อผ้าและแฟชั่น">${t("เสื้อผ้าและแฟชั่น")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="เครื่องสำอางและความงาม" data-query="เครื่องสำอางและความงาม">${t("เครื่องสำอางและความงาม")}</button><button type="button" class="hero-tag" data-action="quick-search" data-category="อาหารและเครื่องดื่ม" data-query="อาหารและเครื่องดื่ม">${t("อาหารและเครื่องดื่ม")}</button></div>
         <div class="hero-points"><span>${icon("shield", 16)} ${t("พักเงินตัวกลาง PromptPay")}</span><span>${icon("check", 16)} ${t("เข้าใช้งานไม่ได้แจ้งคืนเงินได้")}</span><span>${icon("users", 16)} ${t("เข้าตี้ได้ทันทีไม่ต้องกรอกที่อยู่")}</span></div>
       </div>
@@ -1949,6 +1963,7 @@ function explore() {
       1,
       Number.parseInt(params.get("page") || "1", 10) || 1,
     );
+  const levels = new Map();
   const matches = (g) => {
     const p = listing(g.listingId),
       groupCategories = g.categories?.length
@@ -1959,13 +1974,12 @@ function explore() {
         groupCategories.some(
           (groupCategory) => !CREATE_CATEGORY_NAMES.includes(groupCategory),
         );
+    levels.set(g.id, q ? matchLevel(g.name, groupCategories.join(" "), q) : 2);
     return (
       (category === "ทั้งหมด" ||
         groupCategories.includes(category) ||
         isOther) &&
-      `${g.name} ${groupCategories.join(" ")}`
-        .toLowerCase()
-        .includes(q.toLowerCase())
+      levels.get(g.id) > 0
     );
   };
   const openGroups = state.groups.filter(
@@ -1977,6 +1991,8 @@ function explore() {
       !groupFull(g) &&
       matches(g),
   );
+  // Same order as before, except that close matches come after exact ones.
+  openGroups.sort((x, y) => levels.get(y.id) - levels.get(x.id));
   const pageSize = 6,
     pageCount = Math.ceil(openGroups.length / pageSize),
     page = Math.min(requestedPage, Math.max(1, pageCount)),
@@ -2806,6 +2822,267 @@ function joinPage(id) {
     estimate = seatJoin ? joinEstimate(g) : Math.ceil(costs.total / count);
   return `${title(t("ยืนยันการเข้าร่วม"), escape(g.name))}<div class="narrow"><div class="cost-card"><h2>${escape(g.name)}</h2><div><span>${t("ราคาสินค้า")}</span><b>${money(costs.product)}</b></div><div><span>${costs.deliveryPerMember === null ? t("ค่าส่ง") : t("ค่าส่ง {amount} × {count} คน", { amount: money(costs.deliveryPerMember), count })}</span><b>${money(costs.delivery)}</b></div>${costs.commissionFromOwner ? "" : `<div><span>${costs.deliveryPerMember === null ? t("ค่าบริการ") : t("ค่าธรรมเนียมแอป 2%")}</span><b>${money(costs.service)}</b></div>`}<div class="total"><span>${seatJoin ? t("ราคาที่นั่งของคุณ") : t("ยอดประมาณของคุณ")}</span><b>${money(estimate)}</b></div></div><div class="info-box">${seatJoin ? t("คุณจ่ายเฉพาะราคาที่นั่ง ไม่มีค่าธรรมเนียม ยอดนี้ไม่เปลี่ยนเมื่อมีคนเข้าหรือออก") : t("เมื่อเข้าร่วม ระบบจะคำนวณยอดใหม่และให้สมาชิกทุกคน รวมถึงคุณ ยืนยันยอดรอบใหม่อีกครั้ง ยังไม่มีการเก็บเงินจริง")}</div><button class="button primary full" data-action="join" data-id="${id}">${t("ยืนยันเข้าร่วมกลุ่ม")}</button>${a(`/groups/${id}`, t("กลับไปดูกลุ่ม"), "button outline full")}</div>`;
 }
+// ---- /deals: a chat. A search is answered with each store's cheapest price; a pasted
+// store link opens the create-group form. The chat lives in memory until the page is reloaded. ----
+const dealChat = [];
+let dealChatQuery = "", dealDraft = "";
+const lastDeal = () => dealChat.findLast((message) => message.deal)?.deal || null;
+const dealShare = (item) => item.link
+  ? a(`/groups/create?${escape(new URLSearchParams({ link: item.link, title: item.name.slice(0, 100) }).toString())}`, t("หาคนหาร"), "button primary")
+  : `<button class="button primary" type="button" data-deal-share="${escape(item.open)}" data-title="${escape(item.name.slice(0, 100))}">${t("หาคนหาร")}</button>`;
+function dealProductRow(item, store = "") {
+  return `<li class="deal-row">${item.image ? `<img src="${escape(item.image)}" alt="" loading="lazy" referrerpolicy="no-referrer"/>` : `<span class="deal-picture-blank">${icon("package", 24)}</span>`}<div class="deal-row-copy"><span><b>${escape(store || item.store)}</b>${item.price ? ` <strong>฿${item.price.toLocaleString("en-US")}</strong>` : ""}</span><a href="${escape(item.offerLink)}" target="_blank" rel="noopener noreferrer nofollow sponsored">${escape(item.name)}</a>${item.price ? "" : `<small>${[item.clip ? t("คลิปใน TikTok") : "", t("เช็คราคาที่ร้าน"), item.promo === false ? t("อาจไม่ใช่ 1 แถม 1") : ""].filter(Boolean).join(" · ")}</small>`}</div>${dealShare(item)}</li>`;
+}
+// What this person would pay per seat, part or item: the same figures as groupCard.
+function dealGroupPrice(g) {
+  if (saleMode(g)) return g.costs.product;
+  if (unitMode(g)) return joinEstimate(g);
+  if (g.members.includes(state.user?.id)) return shares(g)[state.user.id];
+  const count = g.members.length + 1;
+  return seatPriced(g.costs) ? joinEstimate(g) : Math.ceil(totalCost(g.costs, count) / count);
+}
+// Open public groups for this search, within the budget: what was asked for, then close ones,
+// cheapest first.
+function dealGroups(deal) {
+  return state.groups
+    .filter((g) => g.visibility === "public" && g.status !== "cancelled" && !g.closedAt && !g.orderId && !groupFull(g))
+    .map((g) => {
+      const p = listing(g.listingId);
+      const level = matchLevel(g.name, (g.categories?.length ? g.categories : [g.category || p?.category || ""]).join(" "), deal.keywords);
+      return { g, level, price: level ? dealGroupPrice(g) : 0 };
+    })
+    .filter(({ level, price }) => level && (!deal.maxPrice || price <= deal.maxPrice * 100))
+    .sort((x, y) => y.level - x.level || x.price - y.price);
+}
+function dealGroupRow({ g, price, level }) {
+  const sale = saleMode(g), units = unitMode(g), count = openUnits(g), member = g.members.includes(state.user?.id);
+  const left = sale ? t("เหลือ {count} ชิ้น", { count }) : units ? t("เหลือ {count} ส่วน", { count }) : t("ว่างอีก {count} ที่", { count });
+  const image = isLocalImage(g.images?.[0]) ? `<img src="${g.images[0]}" alt="" loading="lazy"/>` : `<span class="deal-picture-blank">${icon("users", 26)}</span>`;
+  return `<li class="deal-row">${image}<div class="deal-row-copy"><b>${escape(g.name)}</b><span><strong>${money(price)}</strong> ${sale ? t("/ชิ้น") : units ? t("/ส่วน") : t("/คน")}</span><small>${level === 1 ? `${t("ใกล้เคียง")} · ` : ""}${left}${g.billing === "monthly" ? ` · ${t("รายเดือน")}` : ""}</small></div>${a(`/groups/${encodeURIComponent(g.id)}`, member ? t("ดูกลุ่ม") : sale ? t("ดูสินค้า / ซื้อ") : t("เข้าร่วมเลย"), `button ${member ? "outline" : "primary"}`)}</li>`;
+}
+function dealReply({ deal, ai, products, first, loading, note }) {
+  if (loading) return `<div class="deal-thinking" role="status"><span class="deal-ring" aria-hidden="true"></span><span>${t("กำลังคิด")}</span><span class="deal-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+  if (note) return `<p>${t(note)}</p>`;
+  const what = escape([deal.keywords, deal.promo === "bogo" ? t("1 แถม 1") : deal.promo === "discount" ? t("ลดราคา") : "", deal.maxPrice ? t("งบไม่เกิน {amount} บาท", { amount: deal.maxPrice.toLocaleString("en-US") }) : ""].filter(Boolean).join(" "));
+  const groups = dealGroups(deal);
+  const groupPart = groups.length ? `<p>${groups[0].level === 2 ? t("มีกลุ่มเปิดหารอยู่ {count} กลุ่ม เข้าร่วมได้เลย ไม่ต้องเปิดใหม่", { count: groups.length }) : t("ยังไม่มีกลุ่มที่ตรงเป๊ะ แต่มีกลุ่มใกล้เคียง {count} กลุ่ม", { count: groups.length })}</p><ul class="deal-links deal-groups">${groups.slice(0, 3).map(dealGroupRow).join("")}</ul>${groups.length > 3 ? `<p>${a(`/explore?q=${encodeURIComponent(deal.keywords)}`, t("ดูกลุ่มทั้งหมด"))}</p>` : ""}` : "";
+  if (isSubscriptionSearch(deal)) return groupPart || `<p>${t("ยังไม่มีกลุ่มที่ตรงกับคำค้นนี้")} ${a("/requests/new", t("โพสต์หาของหาร"))}</p>`;
+  const stores = cheapestByStore(products, deal), firstOf = (name) => (first || []).find((item) => item.store === name), found = stores.some((store) => store.product), linked = stores.some((store) => firstOf(store.name));
+  const best = new Set(stores.map((store) => store.product)), more = (products || []).filter((item) => !best.has(item));
+  const rows = stores.map(({ name, href, sorted, product }) => product ? dealProductRow(product, name)
+    : firstOf(name) ? dealProductRow(firstOf(name), name)
+    : `<li class="deal-row"><span class="deal-picture-blank">${icon("tag", 22)}</span><div class="deal-row-copy"><b>${name}</b><small>${t("ยังไม่มีราคาจากร้านนี้")}</small></div><a class="button outline" href="${escape(href)}" target="_blank" rel="noopener noreferrer">${sorted ? t("เปิดดูแบบถูกสุดก่อน") : t("เปิดดูที่ร้าน")}</a></li>`);
+  return `${groupPart}<p>${groupPart && found ? `${t("หรือถ้าอยากเปิดกลุ่มใหม่")} ` : ""}${found ? t("เจอ {what} แล้ว ถูกสุดที่เจอของแต่ละร้านตามนี้", { what }) : linked ? t("เจอ {what} แล้ว กดชื่อสินค้าไปหน้าสินค้าได้เลย", { what }) : t("ยังดึงราคา {what} มาให้ไม่ได้ กดเข้าไปดูที่ร้านได้เลย", { what })}${ai ? ` <small>${t("จัดคำค้นด้วย Gemini")}</small>` : ""}</p>
+    <ul class="deal-links">${rows.join("")}</ul>
+    ${more.length ? `<details class="deal-more"><summary>${t("ตัวเลือกอื่น")} (${more.length})</summary><ul class="deal-links">${more.map((item) => dealProductRow(item)).join("")}</ul></details>` : ""}
+    <p>${t("สนใจชิ้นไหนกด “หาคนหาร” หรือคัดลอกลิงก์สินค้ามาวางในแชตนี้ แล้วจะพาไปสร้างกลุ่มให้เลย")}</p>
+    ${found || linked ? `<p class="deal-self">${t("อยากหาเอง?")} ${storeLinks(deal).map((link) => `<a href="${escape(link.href)}" target="_blank" rel="noopener noreferrer">${link.name}</a>`).join(" · ")}</p><p class="deal-fine">${t("ข้อมูลจากชื่อสินค้าที่ร้านตั้ง โปรอาจหมดแล้ว กรุณาเช็คที่ร้านก่อนซื้อ เราอาจได้ค่าแนะนำเมื่อคุณซื้อผ่านลิงก์นี้")}</p>` : `<p class="deal-fine">${t("ผลค้นหาในร้านอาจมีของที่ไม่ใช่โปรนี้ปนมา กรุณาเช็คก่อนซื้อ")}</p>`}`;
+}
+const dealTurn = (message, index) => `<div class="deal-turn" data-turn="${index}">${message.text ? `<div class="deal-bubble mine">${escape(message.text)}</div>` : ""}<div class="deal-bubble">${dealReply(message)}</div></div>`;
+function showDealTurn(message) {
+  const index = dealChat.indexOf(message), log = document.querySelector("#deal-log");
+  if (!log || index < 0) return;
+  const old = log.querySelector(`[data-turn="${index}"]`);
+  if (old) old.outerHTML = dealTurn(message, index);
+  else log.insertAdjacentHTML("beforeend", dealTurn(message, index));
+  if (index === dealChat.length - 1) scrollDealLog();
+}
+// The newest question goes to the top of the log, so its answer is read from the start.
+function scrollDealLog() {
+  const log = document.querySelector("#deal-log"), turn = log?.lastElementChild;
+  if (turn) log.scrollTop += turn.getBoundingClientRect().top - log.getBoundingClientRect().top - 12;
+}
+// Every answer thinks for a moment. The search runs during it, so a slow search adds no extra wait.
+const THINK_MS = 1300;
+const think = () => new Promise((resolve) => setTimeout(resolve, THINK_MS));
+function finishDealTurn(message) {
+  message.loading = false;
+  showDealTurn(message);
+  softMove(document.querySelector(`#deal-log [data-turn="${dealChat.indexOf(message)}"] .deal-bubble:last-child`),
+    [{ opacity: 0, transform: "translateY(18px) scale(.97)" }, { opacity: 1, transform: "none" }], 520);
+}
+function addDealNote(text, note) {
+  const message = { text, note, loading: true };
+  dealChat.push(message);
+  void think().then(() => finishDealTurn(message));
+  return message;
+}
+function addDealSearch(text, { query, deal }) {
+  const message = { text, deal, ai: false, products: null, loading: true };
+  dealChat.push(message);
+  void loadDeal(message, query);
+  return message;
+}
+// First the AI keywords (when set up), then the products for those keywords.
+async function loadDeal(message, query) {
+  const thought = think();
+  try {
+    const response = await fetch("/api/deal-search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    const answer = await response.json();
+    if (response.ok && answer?.ai === true && answer.deal) {
+      message.ai = true;
+      message.deal = normalizeDeal(answer.deal, query);
+    }
+  } catch {
+    /* The built-in rules already understood the search. */
+  }
+  try {
+    if (!isSubscriptionSearch(message.deal)) {
+      const response = await fetch(`/api/deal-products?${new URLSearchParams({ q: message.deal.keywords.toLocaleLowerCase(), p: message.deal.promo })}`);
+      const answer = await response.json();
+      if (response.ok && Array.isArray(answer?.products)) message.products = cleanProducts(answer.products, message.deal);
+      if (response.ok) message.first = firstProducts(answer?.first, message.deal);
+    }
+  } catch {
+    /* The answer still opens each store's search. */
+  }
+  await thought;
+  finishDealTurn(message);
+}
+function createFromStoreLink(url) {
+  const next = new URLSearchParams({ link: url }), product = lastDeal()?.keywords;
+  if (product) next.set("title", product);
+  dealDraft = "";
+  go(`/groups/create?${next}`);
+}
+function sendDealMessage(text) {
+  const read = readChatMessage(text, lastDeal());
+  if (read.kind === "link") return createFromStoreLink(read.url);
+  let message;
+  if (read.kind === "search") {
+    message = addDealSearch(text, read);
+    // A reload or a shared address asks the same thing again.
+    dealChatQuery = read.query;
+    history.replaceState(history.state, "", `/deals?q=${encodeURIComponent(read.query)}`);
+  } else {
+    message = addDealNote(text, read.kind === "badLink" ? "ใช้ได้เฉพาะลิงก์จาก Shopee, Lazada หรือ TikTok" : "บอกชื่อสินค้าที่อยากได้มาได้เลย เช่น เสื้อ หูฟัง ครีมกันแดด");
+  }
+  showDealTurn(message);
+}
+document.addEventListener("input", (event) => {
+  if (event.target.matches?.("#deal-chat-form input")) dealDraft = event.target.value;
+});
+document.addEventListener("paste", (event) => {
+  if (!event.target.matches?.("#deal-chat-form input")) return;
+  const link = parseStoreLink(event.clipboardData?.getData("text"));
+  if (!link) return;
+  event.preventDefault();
+  createFromStoreLink(link.url);
+});
+// Products found through Google have no store link yet, so it is looked up on this click.
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest?.("[data-deal-share]");
+  if (!button || button.disabled) return;
+  button.disabled = true;
+  button.textContent = t("กำลังเปิด...");
+  let link = null;
+  try {
+    const response = await fetch(`${button.dataset.dealShare}&json=1`);
+    link = parseStoreLink((await response.json())?.url);
+  } catch {
+    /* Handled below. */
+  }
+  if (!button.isConnected) return;
+  button.disabled = false;
+  button.textContent = t("หาคนหาร");
+  if (link) go(`/groups/create?${new URLSearchParams({ link: link.url, title: button.dataset.title })}`);
+  else alertWarning(t("ยังดึงลิงก์ร้านไม่ได้ กดชื่อสินค้าเพื่อเปิดร้าน แล้วคัดลอกลิงก์มาวางในแชต"));
+});
+// The home search box. Ask AI on: a question for the deal chat. Off: a plain group search.
+const ASK_AI_KEY = "harnkhong-ask-ai";
+let askAi = true, askDraft = "", askExample = 0;
+try {
+  askAi = localStorage.getItem(ASK_AI_KEY) !== "off";
+} catch {
+  /* Storage can be blocked; the switch still works for this visit. */
+}
+const ASK_EXAMPLES = ["อยากได้หูฟัง 1 แถม 1 งบไม่เกิน 300 บาท", "หาเสื้อยืด 1 แถม 1", "ครีมกันแดด 1 แถม 1 ไม่เกิน 500 บาท", "กางเกงขายาวลดราคา"];
+// Soft spring: goes a little past the end, then settles. Skipped when the person asked for less motion.
+const SOFT_SPRING = "cubic-bezier(.34, 1.45, .5, 1)";
+const softMove = (node, frames, duration = 560) => {
+  if (!node?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  node.animate(frames, { duration, easing: SOFT_SPRING });
+};
+function hopCat(box) {
+  const cat = box.querySelector(".ask-cat");
+  if (!cat) return;
+  cat.classList.remove("hop");
+  void cat.offsetWidth; // restarts the CSS animation
+  cat.classList.add("hop");
+}
+const askPlaceholder = () => (askAi ? t(ASK_EXAMPLES[0]) : t("ค้นหากลุ่มหารที่คุณต้องการ..."));
+function askBox() {
+  return `<form class="ask-box" id="deal-search-form" data-ai="${askAi}"><span class="ask-mascot" aria-hidden="true"><span class="ask-cat"><i class="ear left"></i><i class="ear right"></i><i class="head"></i></span></span><div class="ask-card">
+    <button class="ask-find" type="submit" aria-label="${t("ค้นหา")}">${icon("search", 22)}</button>
+    <textarea name="q" rows="1" maxlength="${MAX_QUERY_LENGTH}" enterkeyhint="search" placeholder="${askPlaceholder()}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}">${escape(askDraft)}</textarea>
+    <button class="ask-try" type="button" data-ask-try>${icon("sparkles", 20)} ${t("ลองดู")}</button>
+    <label class="ask-switch">${icon("sparkles", 18)}<span>Ask AI</span><input type="checkbox" role="switch"${askAi ? " checked" : ""}/><i aria-hidden="true"></i></label>
+    <button class="ask-send" type="submit" aria-label="${t("ส่ง")}">${icon("arrow", 24)}</button>
+  </div></form>`;
+}
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.(".ask-switch input")) return;
+  askAi = event.target.checked;
+  try {
+    localStorage.setItem(ASK_AI_KEY, askAi ? "on" : "off");
+  } catch {
+    /* Not remembered. */
+  }
+  const box = event.target.closest(".ask-box"), card = box.querySelector(".ask-card");
+  // Measured first, so a quick second click continues from the height on screen.
+  const from = card.getBoundingClientRect().height;
+  card.getAnimations().forEach((animation) => animation.cancel());
+  box.dataset.ai = String(askAi);
+  box.elements.q.placeholder = askPlaceholder();
+  softMove(card, [{ height: `${from}px`, overflow: "hidden" }, { height: `${card.getBoundingClientRect().height}px`, overflow: "hidden" }]);
+  softMove(box.elements.q, [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], 460);
+  box.querySelectorAll(askAi ? ".ask-try, .ask-send" : ".ask-find").forEach((button) =>
+    softMove(button, [{ opacity: 0, transform: "translateY(14px) scale(.7)" }, { opacity: 1, transform: "none" }]));
+  hopCat(box);
+});
+document.addEventListener("input", (event) => {
+  if (event.target.matches?.(".ask-box textarea")) askDraft = event.target.value;
+});
+document.addEventListener("keydown", (event) => {
+  // Enter sends. While Thai or another input method is still composing, it only confirms the word.
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || !event.target.matches?.(".ask-box textarea")) return;
+  event.preventDefault();
+  event.target.form.requestSubmit();
+});
+document.addEventListener("click", (event) => {
+  const cat = event.target.closest?.(".ask-mascot");
+  if (cat) return hopCat(cat.closest(".ask-box"));
+  const box = event.target.closest?.("[data-ask-try]")?.closest(".ask-box");
+  if (!box) return;
+  askDraft = box.elements.q.value = t(ASK_EXAMPLES[askExample++ % ASK_EXAMPLES.length]);
+  box.elements.q.focus();
+});
+function dealsPage() {
+  const q = cleanQuery(new URLSearchParams(location.search).get("q"));
+  if (!dealChat.length) dealChat.push({ text: "", note: "อยากหารอะไรดี? พิมพ์ชื่อสินค้ามาได้เลย เดี๋ยวหา 1 แถม 1 ที่ถูกที่สุดให้" });
+  if (q && q !== dealChatQuery) {
+    dealChatQuery = q;
+    const read = readChatMessage(q, lastDeal());
+    if (read.kind === "search") addDealSearch(q, read);
+    else addDealNote(q, "บอกชื่อสินค้าที่อยากได้มาได้เลย เช่น เสื้อ หูฟัง ครีมกันแดด");
+  }
+  const shown = document.querySelector("#deal-log"), kept = shown?.childElementCount === dealChat.length ? shown.scrollTop : null;
+  requestAnimationFrame(() => {
+    const log = document.querySelector("#deal-log");
+    if (log && kept !== null) log.scrollTop = kept;
+    else scrollDealLog();
+    if (!shown) softMove(log?.closest(".deal-chat"), [{ opacity: 0, transform: "translateY(56px) scale(.96)" }, { opacity: 1, transform: "none" }], 620);
+  });
+  return `<section class="deal-chat" aria-labelledby="deal-chat-heading">
+    <header><span>${icon("sparkles", 20)}</span><h1 id="deal-chat-heading">${t("ผู้ช่วยหาดีล")}</h1></header>
+    <div id="deal-log" role="log" aria-live="polite" tabindex="0" aria-label="${t("ผู้ช่วยหาดีล")}">${dealChat.map(dealTurn).join("")}</div>
+    <form id="deal-chat-form"><input name="q" value="${escape(dealDraft)}" maxlength="1000" autocomplete="off" placeholder="${t("พิมพ์ชื่อสินค้า หรือวางลิงก์")}" aria-label="${t("พิมพ์ชื่อสินค้า หรือวางลิงก์")}"/><button class="button primary" type="submit">${t("ส่ง")}</button></form>
+  </section>`;
+}
 function createPage() {
   if (!requireAuth(location.pathname + location.search))
     return authRequiredView(
@@ -2814,6 +3091,9 @@ function createPage() {
     );
   const params = new URLSearchParams(location.search),
     requested = params.get("product"),
+    // From /deals. Only links to known stores are filled in, since anyone can write this URL.
+    storeLink = parseStoreLink(params.get("link"))?.url || "",
+    storeTitle = storeLink ? cleanQuery(params.get("title")).slice(0, 100) : "",
     allListings = listings(),
     requestedListing = allListings.find((item) => item.id === requested);
   // The owner fills every field themselves: no sample product, price or category is preset.
@@ -2836,8 +3116,8 @@ function createPage() {
     <section class="create-step-panel" data-create-step-panel="1" ${createGroupStep===1?"":"hidden"}>
       ${SALE_ENABLED ? `<div class="create-form-section listing-kind-section"><h2>${icon("sparkles",20)} ${t("คุณจะสร้างแบบไหน")}</h2><fieldset class="product-type-picker listing-kind-picker"><legend>${t("รูปแบบ")} <b>*</b></legend><label><input type="radio" name="listingKind" value="split" checked/><span>${icon("users",20)}<strong>${t("หารของ")}</strong><small>${t("ชวนคนมาหารค่าใช้จ่ายกัน")}</small></span></label><label><input type="radio" name="listingKind" value="sale"/><span>${icon("package",20)}<strong>${t("ขายของ (ไม่หาร)")}</strong><small>${t("ตั้งราคา จำนวน ค่าส่งเอง ขายผ่านตัวกลาง")}</small></span></label></fieldset></div>` : ""}<div class="create-form-section"><h2>${icon("package",20)} ${t("ข้อมูลสินค้า")}</h2><fieldset class="product-type-picker"><legend>${t("ประเภทสินค้า")} <b>*</b></legend><label><input type="radio" name="productType" value="physical" checked/><span>${icon("package",20)}<strong>${t("สินค้าทั่วไป")}</strong><small>${t("มีการจัดส่ง")}</small></span></label><label><input type="radio" name="productType" value="digital"/><span>${icon("lock",20)}<strong>${t("สินค้าดิจิทัล")}</strong><small>${t("แอป / Subscription")}</small></span></label></fieldset>
       <div class="image-editor"><h3>${t("รูปสินค้า")} <b class="required-mark">*</b><small>${t("ต้องเพิ่มอย่างน้อย 1 รูป · สูงสุด 4 รูป")}</small></h3><label class="image-upload create-group-dropzone"><span class="create-group-upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></span><strong>${t("คลิกเพื่ออัปโหลด หรือลากรูปมาวาง")}</strong><small>${t("JPG, PNG หรือ WebP · ไม่เกิน 5 MB ต่อรูป · ระบบย่อรูปให้อัตโนมัติ")}</small><span class="create-group-browse">${icon("plus",16)} ${t("เลือกไฟล์")}</span><input id="group-images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="${t("เลือกรูปสินค้า")}"/></label><div id="image-draft">${gallery(groupImages,true)}</div><p id="image-upload-status" role="status"></p></div>
-      <label>${t("ชื่อสินค้า")} <b>*</b><input name="productTitle" maxlength="100" required value="" placeholder="${t("เช่น คีย์บอร์ดสำหรับทำงาน")}"/></label>
-      <label>${t("ลิงก์สินค้า")} <small>${t("ไม่บังคับ")}</small><input name="productUrl" type="url" maxlength="500" placeholder="https://"/></label>
+      <label>${t("ชื่อสินค้า")} <b>*</b><input name="productTitle" maxlength="100" required value="${escape(storeTitle)}" placeholder="${t("เช่น คีย์บอร์ดสำหรับทำงาน")}"/></label>
+      <label>${t("ลิงก์สินค้า")} <small>${t("ไม่บังคับ")}</small><input name="productUrl" type="url" maxlength="500" value="${escape(storeLink)}" placeholder="https://"/></label>
       <label>${t("รายละเอียดสินค้า")} <small>${t("ไม่บังคับ")}</small><textarea name="productDescription" maxlength="1000" placeholder="${t("เช่น ขนาด สี จำนวน หรือเงื่อนไขที่สมาชิกควรรู้")}"></textarea></label>
       <fieldset class="category-picker"><legend>${t("หมวดหมู่สินค้า")} <b>*</b></legend><div class="selected-categories" id="selected-categories">${categoryTags}</div><div class="category-options">${CREATE_CATEGORY_NAMES.map((category) => `<button type="button" class="category-option ${selectedCreateCategories.includes(category) ? "selected" : ""}" data-action="toggle-category" data-category="${escape(category)}" aria-pressed="${selectedCreateCategories.includes(category)}">${t(category)}</button>`).join("")}</div></fieldset>
       <label id="other-category-wrap" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "" : "hidden"}>${t("ระบุชื่อหมวดหมู่")}<input name="otherCategory" maxlength="60" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "required" : ""} placeholder="${t("ระบุชื่อหมวดหมู่")}"/></label>
@@ -4749,6 +5029,7 @@ function route() {
   }
   if (path === "/") return home();
   if (path === "/explore") return explore();
+  if (path === "/deals") return dealsPage();
   if (path === "/demo-accept")
     return demoApprovalPage(
       new URLSearchParams(location.search).get("accepted") === "1",
@@ -7789,6 +8070,23 @@ document.addEventListener("submit", async (e) => {
     if (category !== "ทั้งหมด") params.set("category", category);
     const search = params.toString();
     go(`/marketplace/secondhand${search ? `?${search}` : ""}`);
+  } else if (f.id === "deal-search-form") {
+    e.preventDefault();
+    const query = cleanQuery(new FormData(f).get("q"));
+    if (parseStoreLink(query)) createFromStoreLink(parseStoreLink(query).url);
+    else if (query) {
+      askDraft = "";
+      go(`${askAi ? "/deals" : "/explore"}?q=${encodeURIComponent(query)}`);
+    } else f.querySelector('[name="q"]').focus();
+  } else if (f.id === "deal-chat-form") {
+    e.preventDefault();
+    const text = String(new FormData(f).get("q") || "").trim();
+    if (text) {
+      f.reset();
+      f.elements.q.value = dealDraft = "";
+      sendDealMessage(text);
+    }
+    f.isConnected && f.elements.q.focus();
   } else if (f.id === "search-form") {
     e.preventDefault();
     {
