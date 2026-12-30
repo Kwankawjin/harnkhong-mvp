@@ -47,3 +47,7 @@ alter table storage.objects enable row level security;
 create or replace function storage.foldername(name text) returns text[] language sql immutable as
   $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 grant all on storage.objects, storage.buckets to authenticated, service_role;
+
+-- Supabase Vault (push_config reads VAPID keys from it).
+create schema if not exists vault;
+create table if not exists vault.decrypted_secrets (name text primary key, decrypted_secret text);
