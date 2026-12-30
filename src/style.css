@@ -3028,6 +3028,34 @@ body.mobile-menu-open {
   padding: 6px 13px;
   font-size: 0.8rem;
 }
+.group-invite-copy {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #c9def5;
+  border-radius: 50%;
+  background: #eaf3fe;
+  color: #075bc4;
+  cursor: pointer;
+}
+.group-invite-copy:hover {
+  background: #dbeafd;
+}
+.group-invite-copy:active {
+  transform: scale(0.94);
+}
+.group-invite-copy:focus-visible {
+  outline: 3px solid rgba(9, 104, 227, 0.35);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] .group-invite-copy {
+  border-color: #30476a;
+  background: #22334d;
+  color: #8fc1ff;
+}
 .group-page .cost-card h2 {
   margin-bottom: 14px;
 }
