@@ -2856,6 +2856,20 @@ body.mobile-menu-open {
   overflow: hidden;
   border-radius: 12px;
 }
+/* Shrink the whole picture into the box so logos stay readable, never crop it. */
+.group-product-art:has(> img) {
+  border: 1px solid var(--line);
+  background: #f0f4f9;
+}
+.group-product-art > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+:root[data-theme="dark"] .group-product-art:has(> img) {
+  background: #22334d;
+}
 .group-product-art.is-digital .product-art {
   background: #f0edff;
   color: #2f328a;
@@ -6195,7 +6209,7 @@ dialog:not([open]),
 .gallery-thumbnails img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 8px;
 }
 .gallery-thumbnails .image-remove {
