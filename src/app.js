@@ -2420,7 +2420,7 @@ const inHistory = (g) => Boolean(g.closedAt) || hiddenForMe(g);
 function closeGroupBox(g) {
   if (g.closedAt) return softBox({ tone: "green", icon: "check", title: t("ปิดกลุ่มแล้ว"), note: t("กลุ่มย้ายไปที่ประวัติ ข้อมูลเงินและสลิปยังเก็บไว้ครบ") });
   const received = supabaseConfigured && g.billing !== "monthly" && everyoneReceived(g);
-  return softBox({ tone: "green", icon: "check", title: received ? t("ทุกคนได้รับของแล้ว ปิดกลุ่มได้เลย") : t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: paysHost(g) ? t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด") : t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด เงินที่ยังไม่ได้รับ แอดมินจะโอนให้ตามปกติ"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) });
+  return softBox({ tone: "green", icon: "check", title: received ? isAppGroup(g) ? t("ทุกคนใช้งานได้แล้ว ปิดกลุ่มได้เลย") : t("ทุกคนได้รับของแล้ว ปิดกลุ่มได้เลย") : t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: paysHost(g) ? t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด") : t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด เงินที่ยังไม่ได้รับ แอดมินจะโอนให้ตามปกติ"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) });
 }
 /** Member: the group is over for me, offer to hide it from my list. */
 function hideGroupButton(g) {
@@ -2434,7 +2434,7 @@ function monthlyEndControls(g) {
   if (!cycle || g.closedAt) return "";
   if (monthlyEnded(g)) return closeGroupBox(g);
   if (g.lastCycle)
-    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note: t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบและทุกคนได้รับของ คุณปิดกลุ่มได้"), action: boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true) });
+    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note: isAppGroup(g) ? t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบ คุณปิดกลุ่มได้") : t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบและทุกคนได้รับของ คุณปิดกลุ่มได้"), action: boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true) });
   return `<button class="button outline full summary-action-btn" data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle="${cycle.number}"><span class="summary-btn-left">${icon("clock", 18)} <span>${t("จบกลุ่มหลังรอบนี้ (รอบที่ {number})", { number: cycle.number })}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>`;
 }
 /** Suggestions after someone finished paying for a one-time group. */
@@ -2569,11 +2569,14 @@ function groupPage(id) {
 /** The slip picked on the group page, kept here because a background refresh redraws the page. */
 let slipDraft = null;
 const draftSlip = (id, revision) => slipDraft?.key === `${state.user?.id}:${id}:${revision}` ? slipDraft : null;
-const receivedLabel = () => `<span class="summary-btn-left">${icon("check", 20)} <span>${t("ได้ของแล้ว")}</span></span>`;
+const receivedLabel = (app) => `<span class="summary-btn-left">${icon("check", 20)} <span>${app ? t("ใช้งานได้แล้ว") : t("ได้ของแล้ว")}</span></span>`;
 const stepButton = (label, attrs, kind = "primary") => `<button type="button" class="button ${kind} full summary-action-btn" ${attrs}><span>${label}</span></button>`;
 const groupStepBar = (labels, at) => `<ol class="group-steps">${labels.map((label, i) => `<li class="${i + 1 < at ? "is-done" : i + 1 === at ? "is-current" : ""}"${i + 1 === at ? ' aria-current="step"' : ""}><i>${i + 1 < at ? "✓" : i + 1}</i><span>${label}</span></li>`).join("")}</ol>`;
 /** How the item reaches members. App groups made with an old delivery choice still count as digital. */
-const handoverMethod = (g, p = listing(g.listingId)) => p?.productDetails?.type === "digital" || ["แอปพลิเคชันและเว็บไซต์", "สินค้าดิจิทัล"].includes(g.category || p?.category) ? "digital" : (g.details || g).deliveryMethod;
+const APP_CATEGORIES = ["แอปพลิเคชันและเว็บไซต์", "สินค้าดิจิทัล"];
+const handoverMethod = (g, p = listing(g.listingId)) => p?.productDetails?.type === "digital" || APP_CATEGORIES.includes(g.category || p?.category) ? "digital" : (g.details || g).deliveryMethod;
+/** Apps and subscriptions: nothing is shipped or picked up, the host gives access and members use it. */
+const isAppGroup = (g, p) => handoverMethod(g, p) === "digital";
 /** One-time pickup groups: members meet the host and pay in person, nothing goes through the platform. */
 const meetsFirst = (g, p) => supabaseConfigured && g.billing !== "monthly" && seatPriced(g.costs) && !saleMode(g) && handoverMethod(g, p) === "pickup";
 /** Pickup group where no slip has gone through the platform: no escrow, no commission, no payout. */
@@ -2581,8 +2584,8 @@ const paysHost = (g, p) => meetsFirst(g, p) && !Object.values(g.memberSlips || {
 const groupStepLabels = (g, p) => {
   if (meetsFirst(g, p)) return [t("เข้าร่วม"), t("นัดรับของ"), t("ได้ของแล้ว")];
   const method = handoverMethod(g, p);
-  const handover = method === "digital" ? t("ส่งมอบ") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
-  return [t("เข้าร่วม"), t("แนบสลิป"), handover, t("ได้ของแล้ว")];
+  const handover = method === "digital" ? t("ให้สิทธิ์") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
+  return [t("เข้าร่วม"), t("แนบสลิป"), handover, method === "digital" ? t("ใช้งานได้แล้ว") : t("ได้ของแล้ว")];
 };
 /** QR, slip, confirm. The same account and the same admin review as before. */
 function slipStep(g, id, amount, rejected, cycle = null) {
@@ -2597,15 +2600,15 @@ function slipStep(g, id, amount, rejected, cycle = null) {
 }
 /** After the slip passed: wait for the item, then confirm it. Rare states keep the full receipt panel. */
 function receiptStep(g, id, cycle = null) {
-  const key = cycle ? cycle.number : "one", confirmAction = cycle ? "confirm-cycle-receipt" : "confirm-receipt", method = handoverMethod(g);
+  const key = cycle ? cycle.number : "one", confirmAction = cycle ? "confirm-cycle-receipt" : "confirm-receipt", method = handoverMethod(g), app = method === "digital";
   const shippedAt = groupShipment(g, key), dispute = myDispute(g, key), attrs = `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`;
   const rs = receiptState({ received: cycle ? Boolean(cycle.receipts?.[state.user?.id]) : g.myReceipt, shippedAt, dispute });
   const parcel = g.parcels?.[key]?.[state.user?.id], myParcel = parcelCard(parcel);
-  if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return myParcel + receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, shipLabel: cycle ? "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" : "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
-  const waiting = method === "digital" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งมอบ") : method === "ship_separately" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ") : t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ");
+  if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return myParcel + receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, app, shipLabel: app ? "หัวกลุ่มแจ้งว่าให้สิทธิ์แล้ว" : cycle ? "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" : "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
+  const waiting = app ? t("สลิปผ่านแล้ว รอหัวกลุ่มให้สิทธิ์ใช้งาน") : method === "ship_separately" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ") : t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ");
   return `${shippedAt
-    ? softBox({ title: method === "digital" ? t("หัวกลุ่มแจ้งส่งมอบแล้ว") : t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
-    : softBox(parcel ? { title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") } : { tone: "green", icon: "check", title: waiting, note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${myParcel}${stepButton(receivedLabel(), `data-action="${confirmAction}" ${attrs}`)}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
+    ? softBox({ title: app ? t("หัวกลุ่มแจ้งว่าให้สิทธิ์แล้ว") : t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t(app ? "ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันให้เอง" : "ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
+    : softBox(parcel ? { title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") } : { tone: "green", icon: "check", title: waiting, note: app ? t("หัวกลุ่มจะได้เงินหลังคุณใช้งานได้") : t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${myParcel}${stepButton(receivedLabel(app), `data-action="${confirmAction}" ${attrs}`)}${stepButton(app ? t("ใช้งานไม่ได้") : t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
 }
 /** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
 function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
@@ -2655,11 +2658,12 @@ document.addEventListener("input", (event) => {
 function ownerDelivery(g, id, { cycle = null, payers, paid, shippedAt }) {
   const round = cycle ? cycle.number : "one", posted = handoverMethod(g) === "ship_separately", sent = g.parcels?.[round] || {};
   const next = posted && !shippedAt ? paid.find((memberId) => !sent[memberId]) : null;
-  const note = !paid.length ? t("รอสลิปผ่านก่อนส่งมอบ") : !posted ? t("ส่งแล้วกดปุ่มด้านล่าง") : next ? t("แนบรูปกล่องและเลขพัสดุของแต่ละคน") : t("รอสลิปของคนที่เหลือ");
+  const app = isAppGroup(g);
+  const note = !paid.length ? app ? t("รอสลิปผ่านก่อนให้สิทธิ์ใช้งาน") : t("รอสลิปผ่านก่อนส่งมอบ") : !posted ? app ? t("ให้สิทธิ์ใช้งานแล้วกดปุ่มด้านล่าง") : t("ส่งแล้วกดปุ่มด้านล่าง") : next ? t("แนบรูปกล่องและเลขพัสดุของแต่ละคน") : t("รอสลิปของคนที่เหลือ");
   const done = payers.length > 0 && paid.length === payers.length;
   return (shippedAt ? "" : softBox({ ...(done ? { tone: "green", icon: "check" } : {}), title: t("สลิปผ่านแล้ว {done} / {count} คน", { done: paid.length, count: payers.length }), note }))
     + (next ? parcelForm(id, round, next) : "")
-    + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g, round), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`, canShip: !posted && paid.length > 0 })
+    + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g, round), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`, canShip: !posted && paid.length > 0, app })
     + Object.entries(sent).map(([memberId, parcel]) => parcelCard(parcel, t("ส่งให้ {name}", { name: escape(name(memberId)) }))).join("");
 }
 /** Pickup details being filled in, kept here because a background refresh redraws the page. */
@@ -2861,7 +2865,7 @@ function ownerStepsCard(g, p, id, { full, locked, remaining, approved, net, rows
   const ship = supabaseConfigured && full && !g.closedAt ? meets ? meetOwnerStep(g, id, { payers, paid, settled, shippedAt }) : ownerDelivery(g, id, { payers, paid, shippedAt }) : "";
   const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut || received)) ? closeGroupBox(g) : "";
   const direct = paysHost(g, p), account = direct || myPayoutAccount() ? "" : a("/profile#payout-account", `<span class="payout-warn-icon">${icon("alert-circle", 26)}</span><span><b>${t("ยังไม่มีบัญชีรับเงิน")}</b><small>${t("เพิ่มบัญชีเพื่อรับโอนเงินจากกลุ่ม")}</small></span>${icon("chevron", 20)}`, "payout-warning");
-  return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${direct ? t("สมาชิกจ่ายคุณเองตอนรับของ") : t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong>${rows.length ? `<details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details>` : `<p>${t("ไม่ผ่านตัวกลาง ไม่หักค่าคอม")}</p>`}<div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
+  return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${direct ? t("สมาชิกจ่ายคุณเองตอนรับของ") : isAppGroup(g, p) ? t("คุณจะได้รับเมื่อสมาชิกใช้งานได้") : t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong>${rows.length ? `<details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details>` : `<p>${t("ไม่ผ่านตัวกลาง ไม่หักค่าคอม")}</p>`}<div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
 }
 /** Slip state in the member list. One-time slips are private: the owner sees all, a member only their own. */
 function memberSlipBadge(g, memberId, cycle, inCycle) {
@@ -2888,11 +2892,11 @@ function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategorie
           <div class="group-heading-line"><div><h1 id="group-title">${escape(g.name)}</h1><p>${t("หมวดหมู่")}: ${groupCategories.map((category) => escape(t(category))).join(" · ")}</p></div><span class="group-state ${full ? "is-full" : "is-open"}">${status}</span></div>
           <div class="group-product-strip">
             ${p.images?.[0] || g.images?.[0] ? `<div class="group-product-art" role="img" aria-label="${escape(t(groupCategory))}"><img src="${escape(p.images?.[0] || g.images[0])}" alt=""/></div>` : `<div class="group-product-art ${p.productDetails?.type === "digital" ? "is-digital" : ""}" role="img" aria-label="${escape(t(groupCategory))}">${art({ ...p, category: groupCategory })}</div>`}
-            <div class="group-product-copy"><span>${t("สินค้าในกลุ่ม")}</span><strong>${escape(p.title || g.name)}</strong><small>${escape(t(groupCategory))}${p.productDetails?.type === "digital" ? ` · ${escape(p.productDetails.platform || "")} ${escape(p.productDetails.serviceType || "")}` : ""}</small>${p.productDetails?.url ? `<a href="${escape(p.productDetails.url)}" target="_blank" rel="noopener noreferrer">${t("เปิดลิงก์สินค้า")}</a>` : ""}</div>
+            <div class="group-product-copy"><span>${isAppGroup(g, p) ? t("แอปในกลุ่ม") : t("สินค้าในกลุ่ม")}</span><strong>${escape(p.title || g.name)}</strong><small>${escape(t(groupCategory))}${p.productDetails?.type === "digital" ? ` · ${escape(p.productDetails.platform || "")} ${escape(p.productDetails.serviceType || "")}` : ""}</small>${p.productDetails?.url ? `<a href="${escape(p.productDetails.url)}" target="_blank" rel="noopener noreferrer">${t("เปิดลิงก์สินค้า")}</a>` : ""}</div>
             <div class="group-product-price"><span>${t("ราคาสินค้า")}</span><strong>${money(p.price ?? g.costs.product)}</strong></div>
           </div>
           <div class="group-identity-footer"><span class="chip">${groupDetails.visibilityMode === "private" ? t("ส่วนตัว") : g.visibility === "link" ? t("เฉพาะผู้มีลิงก์") : t("กลุ่มสาธารณะ")}</span>${g.images?.length ? gallery(g.images) : ""}</div>
-          <div class="group-created-details">${groupDetails.minimumMembers ? `<span>${t("สมาชิกขั้นต่ำ")}: <strong>${groupDetails.minimumMembers} ${t("คน")}</strong></span>` : ""}${g.billing === "monthly" && g.payDay ? `<span>${t("จ่ายทุกเดือน")}: <strong>${t("วันที่ {day}", { day: g.payDay })}</strong></span>` : groupDetails.closesAt ? `<span>${t("ปิดรับสมาชิก")}: <strong>${escape(groupDetails.closesAt)}</strong></span>` : ""}${groupDetails.deliveryMethod === "pickup" && (g.meetup || groupDetails.pickupLocation) ? `<span>${t("สถานที่นัดรับ")}: <strong>${escape(g.meetup?.place || groupDetails.pickupLocation)}</strong></span>` : groupDetails.deliveryMethod ? `<span>${t("วิธีรับสินค้า")}: <strong>${t(({ship_to_owner:"จัดส่งรวม",ship_separately:"จัดส่งแยก",digital:"ส่งมอบสิทธิ์ดิจิทัล",pickup:"นัดรับ"})[groupDetails.deliveryMethod] || "จัดส่งรวม")}</strong></span>` : ""}${groupDetails.digitalHandoff ? `<span>${t("การส่งมอบสิทธิ์")}: <strong>${escape(groupDetails.digitalHandoff)}</strong></span>` : ""}${groupDetails.memberNote ? `<p>${t("หมายเหตุถึงสมาชิก")}: ${escape(groupDetails.memberNote)}</p>` : ""}</div>
+          <div class="group-created-details">${groupDetails.minimumMembers ? `<span>${t("สมาชิกขั้นต่ำ")}: <strong>${groupDetails.minimumMembers} ${t("คน")}</strong></span>` : ""}${g.billing === "monthly" && g.payDay ? `<span>${t("จ่ายทุกเดือน")}: <strong>${t("วันที่ {day}", { day: g.payDay })}</strong></span>` : groupDetails.closesAt ? `<span>${t("ปิดรับสมาชิก")}: <strong>${escape(groupDetails.closesAt)}</strong></span>` : ""}${isAppGroup(g, p) ? groupDetails.digitalHandoff ? "" : `<span>${t("วิธีรับ")}: <strong>${t("หัวกลุ่มให้สิทธิ์ใช้งาน")}</strong></span>` : groupDetails.deliveryMethod === "pickup" && (g.meetup || groupDetails.pickupLocation) ? `<span>${t("สถานที่นัดรับ")}: <strong>${escape(g.meetup?.place || groupDetails.pickupLocation)}</strong></span>` : groupDetails.deliveryMethod ? `<span>${t("วิธีรับสินค้า")}: <strong>${t(({ship_to_owner:"จัดส่งรวม",ship_separately:"จัดส่งแยก",digital:"ส่งมอบสิทธิ์ดิจิทัล",pickup:"นัดรับ"})[groupDetails.deliveryMethod] || "จัดส่งรวม")}</strong></span>` : ""}${groupDetails.digitalHandoff ? `<span>${t("วิธีให้สิทธิ์ใช้งาน")}: <strong>${escape(groupDetails.digitalHandoff)}</strong></span>` : ""}${groupDetails.memberNote ? `<p>${t("หมายเหตุถึงสมาชิก")}: ${escape(groupDetails.memberNote)}</p>` : ""}</div>
         </section>
         <section class="members-card group-members-card" aria-labelledby="members-heading">
           <div class="group-section-head"><div><h2 id="members-heading">${unitMode(g) ? t("จองแล้ว {count} / {capacity} ส่วน", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</h2><p>${status}</p></div><strong>${remaining ? unitMode(g) ? t("เหลือ {count} ส่วน", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : unitMode(g) ? t("จองครบทุกส่วนแล้ว") : t("สมาชิกครบแล้ว")}</strong></div>
@@ -2901,7 +2905,7 @@ function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategorie
             ${remaining ? `<div class="group-open-row"><span class="avatar small">${icon("plus", 18)}</span><div><strong>${unitMode(g) ? t("ยังเหลืออีก {count} ส่วน", { count: remaining }) : t("ยังว่างอีก {count} ที่", { count: remaining })}</strong><small>${t("รอสมาชิกเข้าร่วม")}</small></div>${!locked && (isOwner || g.visibility !== "link") ? `<button type="button" class="group-invite-copy" data-action="copy-link" data-id="${id}" aria-label="${t("คัดลอกลิงก์เชิญ")}" title="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 20)}</button>` : ""}</div>` : ""}
           </div>
         </section>
-        <section class="cost-card group-cost-card" aria-labelledby="cost-heading"><h2 id="cost-heading">${monthly ? t("ค่าใช้จ่ายต่อเดือน") : t("ค่าใช้จ่ายรอบที่ {revision}", { revision: g.revision })}</h2><div><span>${t("ราคาสินค้า")}</span><b>${money(p.price ?? costs.product)}</b></div>${unitMode(g) ? `<div><span>${t("แบ่งเป็น")}</span><b>${t("{count} ส่วน", { count: g.capacity })}</b></div><div><span>${t("ค่าส่ง (ต่อคน)")}</span><b>${money(g.costs.delivery)}</b></div>` : `<div><span>${t("ค่าส่งรวม")}</span><b>${money(groupDetails.shippingTotal ?? costs.delivery)}</b></div>`}${!seatMode ? `<div><span>${t("ค่าธรรมเนียมแพลตฟอร์ม 2%")}</span><b>${money(costs.service)}</b></div>` : ""}<div class="total"><span>${t("รวมทั้งหมด")}</span><b>${money(sum)}</b></div><p>${meetsFirst(g, p) ? t("จ่ายหัวกลุ่มเองตอนรับของ ไม่ต้องโอนผ่านเว็บ ไม่มีค่าธรรมเนียม") : unitMode(g) ? t("แต่ละคนจ่ายตามจำนวนส่วนที่จอง ค่าส่งคิดครั้งเดียวต่อคน ไม่มีค่าธรรมเนียม แพลตฟอร์มหักค่าคอม 2% จากเงินที่โอนต่อให้เจ้าของกลุ่ม") : seatMode ? t("ราคาต่อที่นั่งคงที่ ผู้ร่วมหารจ่ายเฉพาะราคาที่นั่ง ไม่มีค่าธรรมเนียม แพลตฟอร์มหักค่าคอม 2% จากเงินที่โอนต่อให้เจ้าของกลุ่ม") : t("หารตามจำนวนสมาชิกปัจจุบัน เศษสตางค์จัดสรรตามลำดับที่เข้ากลุ่ม")}</p></section>
+        <section class="cost-card group-cost-card" aria-labelledby="cost-heading"><h2 id="cost-heading">${monthly ? t("ค่าใช้จ่ายต่อเดือน") : t("ค่าใช้จ่ายรอบที่ {revision}", { revision: g.revision })}</h2><div><span>${t("ราคาสินค้า")}</span><b>${money(p.price ?? costs.product)}</b></div>${unitMode(g) ? `<div><span>${t("แบ่งเป็น")}</span><b>${t("{count} ส่วน", { count: g.capacity })}</b></div><div><span>${t("ค่าส่ง (ต่อคน)")}</span><b>${money(g.costs.delivery)}</b></div>` : isAppGroup(g, p) && !(groupDetails.shippingTotal ?? costs.delivery) ? "" : `<div><span>${t("ค่าส่งรวม")}</span><b>${money(groupDetails.shippingTotal ?? costs.delivery)}</b></div>`}${!seatMode ? `<div><span>${t("ค่าธรรมเนียมแพลตฟอร์ม 2%")}</span><b>${money(costs.service)}</b></div>` : ""}<div class="total"><span>${t("รวมทั้งหมด")}</span><b>${money(sum)}</b></div><p>${meetsFirst(g, p) ? t("จ่ายหัวกลุ่มเองตอนรับของ ไม่ต้องโอนผ่านเว็บ ไม่มีค่าธรรมเนียม") : unitMode(g) ? t("แต่ละคนจ่ายตามจำนวนส่วนที่จอง ค่าส่งคิดครั้งเดียวต่อคน ไม่มีค่าธรรมเนียม แพลตฟอร์มหักค่าคอม 2% จากเงินที่โอนต่อให้เจ้าของกลุ่ม") : seatMode ? t("ราคาต่อที่นั่งคงที่ ผู้ร่วมหารจ่ายเฉพาะราคาที่นั่ง ไม่มีค่าธรรมเนียม แพลตฟอร์มหักค่าคอม 2% จากเงินที่โอนต่อให้เจ้าของกลุ่ม") : t("หารตามจำนวนสมาชิกปัจจุบัน เศษสตางค์จัดสรรตามลำดับที่เข้ากลุ่ม")}</p></section>
     ${paymentSection}
         <details class="group-history"><summary>${t("ประวัติการเปลี่ยนยอด")}</summary>${g.history
           .slice()
@@ -2928,27 +2932,27 @@ const longDate = (iso) => new Date(iso).toLocaleDateString(locale === "en" ? "en
  * What a paying member/buyer sees after paying: shipping status, the automatic confirmation date,
  * "received" and "report a problem". `attrs` go on both buttons (data-id, data-cycle, ...).
  */
-function receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, shipLabel = "ผู้ขายแจ้งส่งของแล้ว" }) {
+function receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, app = false, shipLabel = "ผู้ขายแจ้งส่งของแล้ว" }) {
   const shipped = "";
-  const confirmBtn = `<button class="button primary full summary-action-btn" data-action="${confirmAction}" ${attrs}><span>${t("ได้รับของแล้ว")}</span><span class="btn-arrow">${icon("check", 18)}</span></button>`;
+  const confirmBtn = `<button class="button primary full summary-action-btn" data-action="${confirmAction}" ${attrs}><span>${app ? t("ใช้งานได้แล้ว") : t("ได้รับของแล้ว")}</span><span class="btn-arrow">${icon("check", 18)}</span></button>`;
   const reportBtn = `<button class="button danger-soft full summary-action-btn" data-action="report-problem" ${attrs}><span class="summary-btn-left">${icon("alert-circle", 18)} <span>${t("แจ้งปัญหา")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>`;
-  if (rs === "received") return `<div class="success-line">${icon("check", 18)} ${t("คุณยืนยันว่าได้รับของแล้ว")}</div>`;
-  if (rs === "auto_received") return softBox({ tone: "green", icon: "check", title: t("ยืนยันรับของอัตโนมัติแล้ว"), rows: shippedAt ? [[t(shipLabel), shortDate(shippedAt)]] : [], note: t("ครบ {days} วันหลังส่งของ ไม่มีการแจ้งปัญหา", { days: AUTO_RECEIPT_DAYS }) });
+  if (rs === "received") return `<div class="success-line">${icon("check", 18)} ${app ? t("คุณยืนยันว่าใช้งานได้แล้ว") : t("คุณยืนยันว่าได้รับของแล้ว")}</div>`;
+  if (rs === "auto_received") return softBox({ tone: "green", icon: "check", title: app ? t("ยืนยันการใช้งานอัตโนมัติแล้ว") : t("ยืนยันรับของอัตโนมัติแล้ว"), rows: shippedAt ? [[t(shipLabel), shortDate(shippedAt)]] : [], note: t(app ? "ครบ {days} วันหลังให้สิทธิ์ ไม่มีการแจ้งปัญหา" : "ครบ {days} วันหลังส่งของ ไม่มีการแจ้งปัญหา", { days: AUTO_RECEIPT_DAYS }) });
   if (rs === "refunded") return softBox({ tone: "blue", icon: "info", title: t("ตัวกลางตัดสินคืนเงินให้คุณแล้ว"), note: dispute?.resolution_note ? escape(dispute.resolution_note) : "" });
-  if (rs === "disputed") return `${softBox({ tone: "red", icon: "alert-circle", title: t("แจ้งปัญหาแล้ว ตัวกลางพักเงินไว้"), rows: dispute?.reason ? [[t("ปัญหาที่แจ้ง"), escape(dispute.reason)]] : [], note: t("ทีมงานกำลังตรวจสอบ เงินจะยังไม่ถึงผู้ขายจนกว่าจะตัดสิน") })}${confirmBtn}<p class="summary-receipt-note">${t("ถ้าปัญหาจบแล้วและได้รับของครบ กด “ได้รับของแล้ว” ได้เลย")}</p>`;
+  if (rs === "disputed") return `${softBox({ tone: "red", icon: "alert-circle", title: t("แจ้งปัญหาแล้ว ตัวกลางพักเงินไว้"), rows: dispute?.reason ? [[t("ปัญหาที่แจ้ง"), escape(dispute.reason)]] : [], note: t("ทีมงานกำลังตรวจสอบ เงินจะยังไม่ถึงผู้ขายจนกว่าจะตัดสิน") })}${confirmBtn}<p class="summary-receipt-note">${app ? t("ถ้าปัญหาจบแล้วและใช้งานได้ กด “ใช้งานได้แล้ว” ได้เลย") : t("ถ้าปัญหาจบแล้วและได้รับของครบ กด “ได้รับของแล้ว” ได้เลย")}</p>`;
   const countdown = rs === "shipped"
     ? softBox({ title: t("ส่งของแล้ว"), rows: [[t(shipLabel), shortDate(shippedAt)], [t("ยืนยันรับของอัตโนมัติ"), `${shortDate(autoReceiptAt(shippedAt))} · ${t("อีก {days} วัน", { days: autoReceiptDaysLeft(shippedAt) })}`]] })
     : softBox({ title: t("รอผู้ขายส่งของ"), note: t("เงินของคุณอยู่กับตัวกลางจนกว่าคุณจะได้ของ") });
   return `${countdown}${confirmBtn}${reportBtn}<p class="summary-receipt-note">${t("ของไม่มา ไม่ตรงปก หรือเสียหาย? กด “แจ้งปัญหา” ภายใน {days} วันหลังส่งของ ตัวกลางจะพักเงินไว้ก่อน", { days: AUTO_RECEIPT_DAYS })}</p>`;
 }
 /** What the seller/owner sees: a "shipped" button, then the auto-confirm date and any problem reports. */
-function ownerShipPanel({ shippedAt, openDisputes = 0, shipAction, attrs, canShip = true }) {
+function ownerShipPanel({ shippedAt, openDisputes = 0, shipAction, attrs, canShip = true, app = false }) {
   const problems = openDisputes
-    ? softBox({ tone: "red", icon: "alert-circle", title: t("มีผู้ซื้อแจ้งปัญหา {count} คน", { count: openDisputes }), note: t("ตัวกลางพักเงินไว้จนกว่าทีมงานจะตรวจสอบเสร็จ ลองคุยกับผู้ซื้อเพื่อแก้ปัญหา") })
+    ? softBox({ tone: "red", icon: "alert-circle", title: t(app ? "มีสมาชิกแจ้งปัญหา {count} คน" : "มีผู้ซื้อแจ้งปัญหา {count} คน", { count: openDisputes }), note: app ? t("ตัวกลางพักเงินไว้จนกว่าทีมงานจะตรวจสอบเสร็จ ลองคุยกับสมาชิกเพื่อแก้ปัญหา") : t("ตัวกลางพักเงินไว้จนกว่าทีมงานจะตรวจสอบเสร็จ ลองคุยกับผู้ซื้อเพื่อแก้ปัญหา") })
     : "";
   if (shippedAt)
-    return `<div class="receipt-owner">${softBox({ tone: "green", title: t("ส่งของแล้ว"), rows: [[t("คุณแจ้งส่งของ"), shortDate(shippedAt)], [t("ยืนยันรับของอัตโนมัติ"), shortDate(autoReceiptAt(shippedAt))]], note: t("ผู้ซื้อที่ไม่ได้แจ้งปัญหา จะถูกยืนยันให้อัตโนมัติ") })}${problems}</div>`;
-  return `<div class="receipt-owner">${canShip ? `<button class="button primary full summary-action-btn" data-action="${shipAction}" ${attrs}><span class="summary-btn-left">${icon("truck", 18)} <span>${t("แจ้งว่าส่งของแล้ว")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button><p class="summary-receipt-note">${t("กดเมื่อส่งของหรือส่งมอบสิทธิ์แล้ว ถ้าผู้ซื้อไม่แจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติและปล่อยเงินให้คุณ", { days: AUTO_RECEIPT_DAYS })}</p>` : ""}${problems}</div>`;
+    return `<div class="receipt-owner">${softBox({ tone: "green", title: app ? t("ให้สิทธิ์แล้ว") : t("ส่งของแล้ว"), rows: [[app ? t("คุณแจ้งให้สิทธิ์") : t("คุณแจ้งส่งของ"), shortDate(shippedAt)], [app ? t("ยืนยันการใช้งานอัตโนมัติ") : t("ยืนยันรับของอัตโนมัติ"), shortDate(autoReceiptAt(shippedAt))]], note: app ? t("สมาชิกที่ไม่ได้แจ้งปัญหา จะถูกยืนยันให้อัตโนมัติ") : t("ผู้ซื้อที่ไม่ได้แจ้งปัญหา จะถูกยืนยันให้อัตโนมัติ") })}${problems}</div>`;
+  return `<div class="receipt-owner">${canShip ? `<button class="button primary full summary-action-btn" data-action="${shipAction}" ${attrs}><span class="summary-btn-left">${icon(app ? "check" : "truck", 18)} <span>${app ? t("แจ้งว่าให้สิทธิ์แล้ว") : t("แจ้งว่าส่งของแล้ว")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button><p class="summary-receipt-note">${t(app ? "กดเมื่อสมาชิกเข้าใช้งานได้แล้ว ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันให้อัตโนมัติและปล่อยเงินให้คุณ" : "กดเมื่อส่งของหรือส่งมอบสิทธิ์แล้ว ถ้าผู้ซื้อไม่แจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติและปล่อยเงินให้คุณ", { days: AUTO_RECEIPT_DAYS })}</p>` : ""}${problems}</div>`;
 }
 /** "รายงานปัญหา" from the account page: tells the team something in the app is wrong. */
 function appProblemDialog() {
@@ -2956,8 +2960,9 @@ function appProblemDialog() {
   return `<dialog id="app-problem-dialog" class="form-dialog problem-dialog app-problem-dialog" aria-labelledby="app-problem-title"><form method="dialog" id="app-problem-form"><div class="dialog-heading"><div><h2 id="app-problem-title">${t("รายงานปัญหา")}</h2><p>${t("แจ้งทีมงานเมื่อเจอปัญหาในการใช้งาน ทีมงานจะตรวจสอบและติดต่อกลับ")}</p></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิด")}">✕</button></div><fieldset class="problem-reasons">${topics.map((topic, i) => `<label><input type="radio" name="topic" value="${escape(topic)}" ${i === 0 ? "checked" : ""}/><span>${t(topic)}</span></label>`).join("")}</fieldset><label>${t("รายละเอียด")}<textarea name="message" minlength="5" maxlength="1000" required placeholder="${t("เช่น กดปุ่มยืนยันยอดแล้วไม่มีอะไรเกิดขึ้น / หน้าไหน ทำอะไรอยู่")}"></textarea></label><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">${t("ยกเลิก")}</button><button type="submit" class="button danger">${t("ส่งรายงาน")}</button></div></form></dialog>`;
 }
 /** Dialog for reporting a problem; the submit button carries the same data attributes. */
-function problemDialog(attrs) {
-  return `<dialog id="problem-dialog" class="form-dialog problem-dialog" aria-labelledby="problem-title"><form method="dialog" id="problem-form" ${attrs}><div class="dialog-heading"><div><h2 id="problem-title">${t("แจ้งปัญหา")}</h2><p>${t("ตัวกลางจะพักเงินไว้ก่อน แล้วทีมงานจะติดต่อทั้งสองฝ่ายเพื่อตรวจสอบ")}</p></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิด")}">✕</button></div><fieldset class="problem-reasons">${["ยังไม่ได้รับของ", "ของไม่ตรงตามที่ตกลง", "ของเสียหาย / ใช้งานไม่ได้", "ได้ไม่ครบจำนวน"].map((reason, i) => `<label><input type="radio" name="reasonType" value="${escape(reason)}" ${i === 0 ? "checked" : ""}/><span>${t(reason)}</span></label>`).join("")}</fieldset><label>${t("รายละเอียด")}<textarea name="reasonDetail" maxlength="800" placeholder="${t("เช่น สั่งไป 2 ชิ้น ได้มา 1 ชิ้น")}"></textarea></label>${supabaseConfigured ? `<label class="slip-photo"><img data-problem-preview src="data:," alt="${t("รูปที่แนบ")}" hidden/><span>${icon("plus", 20)}<em data-problem-label>${t("แนบรูป (ถ้ามี)")}</em></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-problem-photo/></label>` : ""}<div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">${t("ยกเลิก")}</button><button type="submit" class="button primary">${t("ส่งเรื่องให้ตัวกลาง")}</button></div></form></dialog>`;
+function problemDialog(attrs, app = false) {
+  const reasons = app ? ["ยังไม่ได้รับสิทธิ์ใช้งาน", "เข้าใช้งานไม่ได้", "ใช้งานได้ไม่ครบตามที่ตกลง", "สิทธิ์หมดก่อนกำหนด"] : ["ยังไม่ได้รับของ", "ของไม่ตรงตามที่ตกลง", "ของเสียหาย / ใช้งานไม่ได้", "ได้ไม่ครบจำนวน"];
+  return `<dialog id="problem-dialog" class="form-dialog problem-dialog" aria-labelledby="problem-title"><form method="dialog" id="problem-form" ${attrs}><div class="dialog-heading"><div><h2 id="problem-title">${t("แจ้งปัญหา")}</h2><p>${t("ตัวกลางจะพักเงินไว้ก่อน แล้วทีมงานจะติดต่อทั้งสองฝ่ายเพื่อตรวจสอบ")}</p></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิด")}">✕</button></div><fieldset class="problem-reasons">${reasons.map((reason, i) => `<label><input type="radio" name="reasonType" value="${escape(reason)}" ${i === 0 ? "checked" : ""}/><span>${t(reason)}</span></label>`).join("")}</fieldset><label>${t("รายละเอียด")}<textarea name="reasonDetail" maxlength="800" placeholder="${app ? t("เช่น ล็อกอินไม่ได้ตั้งแต่เมื่อวาน") : t("เช่น สั่งไป 2 ชิ้น ได้มา 1 ชิ้น")}"></textarea></label>${supabaseConfigured ? `<label class="slip-photo"><img data-problem-preview src="data:," alt="${t("รูปที่แนบ")}" hidden/><span>${icon("plus", 20)}<em data-problem-label>${t("แนบรูป (ถ้ามี)")}</em></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-problem-photo/></label>` : ""}<div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">${t("ยกเลิก")}</button><button type="submit" class="button primary">${t("ส่งเรื่องให้ตัวกลาง")}</button></div></form></dialog>`;
 }
 const SALE_STATUS = {
   ordered: ["รอโอนเงิน", "is-waiting"],
@@ -3089,7 +3094,7 @@ function joinPage(id) {
   const count = seatJoin ? g.capacity : g.members.length + 1,
     costs = costBreakdown(g.costs, count),
     estimate = seatJoin ? joinEstimate(g) : Math.ceil(costs.total / count);
-  return `${title(t("ยืนยันการเข้าร่วม"), escape(g.name))}<div class="narrow"><div class="cost-card"><h2>${escape(g.name)}</h2><div><span>${t("ราคาสินค้า")}</span><b>${money(costs.product)}</b></div><div><span>${costs.deliveryPerMember === null ? t("ค่าส่ง") : t("ค่าส่ง {amount} × {count} คน", { amount: money(costs.deliveryPerMember), count })}</span><b>${money(costs.delivery)}</b></div>${costs.commissionFromOwner ? "" : `<div><span>${costs.deliveryPerMember === null ? t("ค่าบริการ") : t("ค่าธรรมเนียมแอป 2%")}</span><b>${money(costs.service)}</b></div>`}<div class="total"><span>${seatJoin ? t("ราคาที่นั่งของคุณ") : t("ยอดประมาณของคุณ")}</span><b>${money(estimate)}</b></div></div><div class="info-box">${meetsFirst(g) ? t("จ่ายหัวกลุ่มเองตอนรับของ ไม่ต้องโอนผ่านเว็บ ไม่มีค่าธรรมเนียม") : seatJoin ? t("คุณจ่ายเฉพาะราคาที่นั่ง ไม่มีค่าธรรมเนียม ยอดนี้ไม่เปลี่ยนเมื่อมีคนเข้าหรือออก") : t("เมื่อเข้าร่วม ระบบจะคำนวณยอดใหม่และให้สมาชิกทุกคน รวมถึงคุณ ยืนยันยอดรอบใหม่อีกครั้ง ยังไม่มีการเก็บเงินจริง")}</div><button class="button primary full" data-action="join" data-id="${id}">${t("ยืนยันเข้าร่วมกลุ่ม")}</button>${a(`/groups/${id}`, t("กลับไปดูกลุ่ม"), "button outline full")}</div>`;
+  return `${title(t("ยืนยันการเข้าร่วม"), escape(g.name))}<div class="narrow"><div class="cost-card"><h2>${escape(g.name)}</h2><div><span>${t("ราคาสินค้า")}</span><b>${money(costs.product)}</b></div>${isAppGroup(g) && !costs.delivery ? "" : `<div><span>${costs.deliveryPerMember === null ? t("ค่าส่ง") : t("ค่าส่ง {amount} × {count} คน", { amount: money(costs.deliveryPerMember), count })}</span><b>${money(costs.delivery)}</b></div>`}${costs.commissionFromOwner ? "" : `<div><span>${costs.deliveryPerMember === null ? t("ค่าบริการ") : t("ค่าธรรมเนียมแอป 2%")}</span><b>${money(costs.service)}</b></div>`}<div class="total"><span>${seatJoin ? t("ราคาที่นั่งของคุณ") : t("ยอดประมาณของคุณ")}</span><b>${money(estimate)}</b></div></div><div class="info-box">${meetsFirst(g) ? t("จ่ายหัวกลุ่มเองตอนรับของ ไม่ต้องโอนผ่านเว็บ ไม่มีค่าธรรมเนียม") : seatJoin ? t("คุณจ่ายเฉพาะราคาที่นั่ง ไม่มีค่าธรรมเนียม ยอดนี้ไม่เปลี่ยนเมื่อมีคนเข้าหรือออก") : t("เมื่อเข้าร่วม ระบบจะคำนวณยอดใหม่และให้สมาชิกทุกคน รวมถึงคุณ ยืนยันยอดรอบใหม่อีกครั้ง ยังไม่มีการเก็บเงินจริง")}</div><button class="button primary full" data-action="join" data-id="${id}">${t("ยืนยันเข้าร่วมกลุ่ม")}</button>${a(`/groups/${id}`, t("กลับไปดูกลุ่ม"), "button outline full")}</div>`;
 }
 // ---- /deals: a chat. A search is answered with each store's cheapest price; a pasted
 // store link opens the create-group form. The chat lives in memory until the page is reloaded. ----
@@ -3445,21 +3450,21 @@ function createPage() {
     <input type="hidden" name="requestId" value="${crypto.randomUUID()}"/><input type="hidden" name="listingId" value="${selectedListing?.id || selected || ""}"/><input type="hidden" name="category" value="${escape(selectedCategory)}"/>
     <nav class="create-stepper" aria-label="${t("ขั้นตอนการสร้างกลุ่ม")}">${[[1,"ข้อมูลสินค้า"],[2,"ตั้งค่ากลุ่ม"],[3,"สรุปกลุ่ม"]].map(([step,label])=>`<button type="button" data-action="create-step" data-step="${step}" aria-current="${createGroupStep===step?"step":"false"}" class="${createGroupStep===step?"active":""}"><span>${step}</span>${t(label)}</button>`).join("")}</nav>
     <section class="create-step-panel" data-create-step-panel="1" ${createGroupStep===1?"":"hidden"}>
-      ${SALE_ENABLED ? `<div class="create-form-section listing-kind-section"><h2>${icon("sparkles",20)} ${t("คุณจะสร้างแบบไหน")}</h2><fieldset class="product-type-picker listing-kind-picker"><legend>${t("รูปแบบ")} <b>*</b></legend><label><input type="radio" name="listingKind" value="split" checked/><span>${icon("users",20)}<strong>${t("หารของ")}</strong><small>${t("ชวนคนมาหารค่าใช้จ่ายกัน")}</small></span></label><label><input type="radio" name="listingKind" value="sale"/><span>${icon("package",20)}<strong>${t("ขายของ (ไม่หาร)")}</strong><small>${t("ตั้งราคา จำนวน ค่าส่งเอง ขายผ่านตัวกลาง")}</small></span></label></fieldset></div>` : ""}<div class="create-form-section"><h2>${icon("package",20)} ${t("ข้อมูลสินค้า")}</h2><fieldset class="product-type-picker"><legend>${t("ประเภทสินค้า")} <b>*</b></legend><label><input type="radio" name="productType" value="physical" checked/><span>${icon("package",20)}<strong>${t("สินค้าทั่วไป")}</strong><small>${t("มีการจัดส่ง")}</small></span></label><label><input type="radio" name="productType" value="digital"/><span>${icon("lock",20)}<strong>${t("สินค้าดิจิทัล")}</strong><small>${t("แอป / Subscription")}</small></span></label></fieldset>
+      ${SALE_ENABLED ? `<div class="create-form-section listing-kind-section"><h2>${icon("sparkles",20)} ${t("คุณจะสร้างแบบไหน")}</h2><fieldset class="product-type-picker listing-kind-picker"><legend>${t("รูปแบบ")} <b>*</b></legend><label><input type="radio" name="listingKind" value="split" checked/><span>${icon("users",20)}<strong>${t("หารของ")}</strong><small>${t("ชวนคนมาหารค่าใช้จ่ายกัน")}</small></span></label><label><input type="radio" name="listingKind" value="sale"/><span>${icon("package",20)}<strong>${t("ขายของ (ไม่หาร)")}</strong><small>${t("ตั้งราคา จำนวน ค่าส่งเอง ขายผ่านตัวกลาง")}</small></span></label></fieldset></div>` : ""}<div class="create-form-section"><h2>${icon("package",20)} ${t("ข้อมูลสินค้า")}</h2><fieldset class="product-type-picker"><legend>${t("ประเภทสินค้า")} <b>*</b></legend><label><input type="radio" name="productType" value="physical" checked/><span>${icon("package",20)}<strong>${t("สินค้าทั่วไป")}</strong><small>${t("มีการจัดส่ง")}</small></span></label><label><input type="radio" name="productType" value="digital"/><span>${icon("lock",20)}<strong>${t("แอป / ดิจิทัล")}</strong><small>${t("รายวัน รายเดือน ไม่มีการจัดส่ง")}</small></span></label></fieldset>
       <div class="image-editor"><h3>${t("รูปสินค้า")} <b class="required-mark">*</b><small>${t("ต้องเพิ่มอย่างน้อย 1 รูป · สูงสุด 4 รูป")}</small></h3><label class="image-upload create-group-dropzone"><span class="create-group-upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></span><strong>${t("คลิกเพื่ออัปโหลด หรือลากรูปมาวาง")}</strong><small>${t("JPG, PNG หรือ WebP · ไม่เกิน 5 MB ต่อรูป · ระบบย่อรูปให้อัตโนมัติ")}</small><span class="create-group-browse">${icon("plus",16)} ${t("เลือกไฟล์")}</span><input id="group-images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="${t("เลือกรูปสินค้า")}"/></label><div id="image-draft">${gallery(groupImages,true)}</div><p id="image-upload-status" role="status"></p></div>
       <label>${t("ชื่อสินค้า")} <b>*</b><input name="productTitle" maxlength="100" required value="${escape(storeTitle)}" placeholder="${t("เช่น คีย์บอร์ดสำหรับทำงาน")}"/></label>
       <label>${t("ลิงก์สินค้า")} <small>${t("ไม่บังคับ")}</small><input name="productUrl" type="url" maxlength="500" value="${escape(storeLink)}" placeholder="https://"/></label>
       <label>${t("รายละเอียดสินค้า")} <small>${t("ไม่บังคับ")}</small><textarea name="productDescription" maxlength="1000" placeholder="${t("เช่น ขนาด สี จำนวน หรือเงื่อนไขที่สมาชิกควรรู้")}"></textarea></label>
       <fieldset class="category-picker"><legend>${t("หมวดหมู่สินค้า")} <b>*</b></legend><div class="selected-categories" id="selected-categories">${categoryTags}</div><div class="category-options">${CREATE_CATEGORY_NAMES.map((category) => `<button type="button" class="category-option ${selectedCreateCategories.includes(category) ? "selected" : ""}" data-action="toggle-category" data-category="${escape(category)}" aria-pressed="${selectedCreateCategories.includes(category)}">${t(category)}</button>`).join("")}</div></fieldset>
       <label id="other-category-wrap" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "" : "hidden"}>${t("ระบุชื่อหมวดหมู่")}<input name="otherCategory" maxlength="60" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "required" : ""} placeholder="${t("ระบุชื่อหมวดหมู่")}"/></label>
-      <div class="digital-product-fields" id="digital-product-fields" hidden><label>${t("แพลตฟอร์ม")} <b>*</b><select name="digitalPlatform"><option value="">${t("เลือกแพลตฟอร์ม")}</option><option value="${t("ทุกแพลตฟอร์ม")}">${t("ทุกแพลตฟอร์ม")}</option>${["iOS","Android","Windows","macOS","Website"].map(x=>`<option>${x}</option>`).join("")}</select></label><div class="form-grid"><label>${t("ประเภทบริการ")} <b>*</b><select name="digitalService"><option value="">${t("เลือกประเภท")}</option>${["Subscription","License","In-app Purchase"].map(x=>`<option>${x}</option>`).join("")}</select></label><label>${t("ระยะเวลาใช้งาน")} <b>*</b><input name="usageDuration" maxlength="60" placeholder="${t("เช่น 1 เดือน")}"/></label></div><div class="form-grid"><label>${t("สิทธิ์ที่แชร์ได้")} <b>*</b><input name="sharedSeats" type="number" min="2" max="20" placeholder="${t("เช่น 2")}"/></label><label>${t("เงื่อนไขการแชร์")} <small>${t("ไม่บังคับ")}</small><input name="sharingConditions" maxlength="300" placeholder="${t("เช่น ใช้ได้พร้อมกัน 2 เครื่อง")}"/></label></div></div></div>
+      <div class="digital-product-fields" id="digital-product-fields" hidden><label>${t("แพลตฟอร์ม")} <b>*</b><select name="digitalPlatform"><option value="">${t("เลือกแพลตฟอร์ม")}</option><option value="${t("ทุกแพลตฟอร์ม")}">${t("ทุกแพลตฟอร์ม")}</option>${["iOS","Android","Windows","macOS","Website"].map(x=>`<option>${x}</option>`).join("")}</select></label><div class="form-grid"><label>${t("ประเภทบริการ")} <b>*</b><select name="digitalService"><option value="">${t("เลือกประเภท")}</option>${["Subscription","License","In-app Purchase"].map(x=>`<option>${x}</option>`).join("")}</select></label><label>${t("ระยะเวลาใช้งาน")} <b>*</b><input name="usageDuration" maxlength="60" placeholder="${t("เช่น 1 วัน, 7 วัน, 1 เดือน")}"/></label></div><div class="form-grid"><label>${t("สิทธิ์ที่แชร์ได้")} <b>*</b><input name="sharedSeats" type="number" min="2" max="20" placeholder="${t("เช่น 2")}"/></label><label>${t("เงื่อนไขการแชร์")} <small>${t("ไม่บังคับ")}</small><input name="sharingConditions" maxlength="300" placeholder="${t("เช่น ใช้ได้พร้อมกัน 2 เครื่อง")}"/></label></div></div></div>
       <div class="create-step-actions"><span></span><button type="button" class="button primary" data-action="create-step" data-step="2">${t("ต่อไป: ตั้งค่ากลุ่ม")} ${icon("arrow",18)}</button></div>
     </section>
     <section class="create-step-panel" data-create-step-panel="2" ${createGroupStep===2?"":"hidden"}>
       <div class="create-form-section"><h2>${icon("users",20)} ${t("ตั้งค่ากลุ่ม")}</h2><label>${t("ชื่อกลุ่ม")} <b>*</b><input name="name" maxlength="70" required placeholder="${t("เช่น หารค่าสมัครกับเพื่อน")}"/></label><div data-kind-field="split"><div class="form-grid"><label>${t("สมาชิกขั้นต่ำ")} <b>*</b><input name="minimumMembers" type="number" min="2" max="6" placeholder="${t("เช่น 3")}" required/></label><label>${t("สมาชิกสูงสุด")} <b>*</b><input name="capacity" type="number" min="2" max="6" placeholder="${t("เช่น 4")}" required/></label></div><fieldset class="visibility-picker billing-picker"><legend>${t("รูปแบบการจ่าย")} <b>*</b></legend><label><input type="radio" name="billing" value="one_time" checked/><span>${t("รอบเดียวจบ")}</span></label><label><input type="radio" name="billing" value="monthly"/><span>${t("จ่ายรายเดือน")}</span></label><small>${t("รายเดือน: ยอดต่อที่นั่งคงที่ทุกเดือน ทุกคนยืนยันเดือนละครั้ง")}</small></fieldset><label data-billing-field="one_time">${t("วันปิดรับสมาชิก")} <b>*</b><input name="closesAt" type="date" min="${groupDateMin}" required/></label><fieldset class="payday-picker" data-billing-field="monthly" hidden><legend>${t("จ่ายทุกวันที่")} <b>*</b></legend>${payDayGrid(null, true)}<small>${t("สมาชิกต้องจ่ายภายในวันนี้ของทุกเดือน ระบบเตือนล่วงหน้า 1 วัน (เลือกได้ 1–28 เพราะบางเดือนไม่มีวันที่ 29–31)")}</small></fieldset></div><fieldset class="visibility-picker"><legend>${t("การมองเห็นกลุ่ม")}</legend>${[["public","สาธารณะ"],["link","เฉพาะผู้มีลิงก์"],["private","ส่วนตัว"]].map(([value,label])=>`<label><input type="radio" name="visibilityMode" value="${value}" ${value==="public"?"checked":""}/><span>${t(label)}</span></label>`).join("")}</fieldset><label>${t("หมายเหตุถึงสมาชิก")} <small>${t("ไม่บังคับ")}</small><textarea name="memberNote" maxlength="500" placeholder="${t("เช่น นัดโอนภายใน 2 วันหลังครบจำนวน")}"></textarea></label></div>
       <div class="create-form-section"><h2>${icon("calc",20)} ${t("ค่าใช้จ่าย")}</h2>${SALE_ENABLED ? `<div class="form-grid" data-kind-field="sale"><label>${t("ราคาขายต่อชิ้น (บาท)")} <b>*</b><input name="salePrice" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="${t("เช่น 250")}" required/></label><label>${t("จำนวนที่มีขาย (ชิ้น)")} <b>*</b><input name="stock" type="number" inputmode="numeric" min="1" max="${MAX_STOCK}" step="1" placeholder="${t("เช่น 10")}" required/></label><label>${t("ค่าส่งต่อผู้ซื้อ 1 คน (บาท)")}<input name="saleDelivery" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"/><small>${t("ใส่ 0 ถ้าส่งฟรีหรือนัดรับ")}</small></label></div><p class="create-fee-note" data-kind-field="sale">${t("ผู้ซื้อจ่ายผ่านตัวกลาง ระบบหักค่าคอม 2% จากยอดขาย แล้วโอนให้คุณเมื่อผู้ซื้อยืนยันรับสินค้า โค้ดยกเว้นค่าคอมใช้ไม่ได้กับการขาย")}</p>` : ""}<div class="form-grid" data-kind-field="split"><label>${t("ราคาสินค้ารวม (บาท)")} <b>*</b><input name="product" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="${t("เช่น 1200")}" required/></label><label id="shipping-total-wrap">${t("ค่าจัดส่งรวม (บาท)")}<input name="shippingTotal" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"/></label></div><p class="create-fee-note" data-kind-field="split" data-split-fee-note>${t("ผู้ร่วมหารจ่ายเฉพาะราคาที่นั่ง แพลตฟอร์มหักค่าคอม 2% จากเงินที่สมาชิกโอน ก่อนโอนต่อให้คุณ")}</p><div class="preview-cost" id="create-preview"></div></div>
       <section class="create-form-section" id="physical-delivery-section"><h2>${icon("truck",20)} ${t("การรับสินค้า")}</h2><fieldset class="delivery-picker">${[["pickup","นัดรับ"],["ship_separately","จัดส่งให้สมาชิก"]].map(([value,label],i)=>`<label><input type="radio" name="deliveryMethod" value="${value}" ${i===0?"checked":""}/><span>${t(label)}</span></label>`).join("")}</fieldset><label id="pickup-location-wrap" hidden>${t("สถานที่นัดรับ")} <b>*</b><input name="pickupLocation" maxlength="180" placeholder="${t("ระบุสถานที่นัดรับ")}"/></label></section>
-      <section class="create-form-section digital-handoff" id="digital-handoff-section" hidden><h2>${icon("lock",20)} ${t("การส่งมอบสิทธิ์ดิจิทัล")}</h2><p>${t("ระบุวิธีส่งมอบหลังกลุ่มยืนยันยอด")}</p><textarea name="digitalHandoff" maxlength="500" placeholder="${t("เช่น ส่งคำเชิญทางอีเมลหลังชำระเงิน")}"></textarea></section>
+      <section class="create-form-section digital-handoff" id="digital-handoff-section" hidden><h2>${icon("lock",20)} ${t("วิธีให้สิทธิ์ใช้งาน")}</h2><p>${t("บอกว่าสมาชิกจะเข้าใช้งานได้ยังไงหลังจ่ายเงิน")}</p><textarea name="digitalHandoff" maxlength="500" placeholder="${t("เช่น ส่งคำเชิญทางอีเมลหลังชำระเงิน")}"></textarea></section>
       <div class="create-step-actions"><button type="button" class="button outline" data-action="create-step" data-step="1">${t("ย้อนกลับ")}</button><button type="button" class="button primary" data-action="create-step" data-step="3">${t("ตรวจสอบสรุป")} ${icon("arrow",18)}</button></div>
     </section>
     <section class="create-step-panel create-review-panel" data-create-step-panel="3" ${createGroupStep===3?"":"hidden"}><div class="create-form-section"><h2>${icon("check",20)} ${t("ตรวจสอบก่อนสร้างกลุ่ม")}</h2><p>${t("ตรวจดูข้อมูลสินค้า จำนวนสมาชิก และยอดต่อคนให้เรียบร้อย")}</p><div id="create-review-summary"></div><div class="info-box">${t("การสร้างกลุ่มยังไม่มีการเรียกเก็บเงิน ระบบจะแสดงยอดให้สมาชิกยืนยันก่อนดำเนินการ")}</div><p id="create-error" class="create-error" role="alert" hidden></p></div><div class="create-step-actions"><button type="button" class="button outline" data-action="create-step" data-step="2">${t("ย้อนกลับ")}</button><button class="button primary" type="submit">${t("สร้างกลุ่ม")}</button></div></section>
@@ -3728,6 +3733,7 @@ function syncCreateCategoryUI() {
   if (nextListing) {
     form.querySelector('[name="listingId"]').value = nextListing.id;
   }
+  updateCreateFormUI();
   updatePreview();
 }
 function getCreateCategoryValues(form) {
@@ -4048,7 +4054,7 @@ function groupChatPage(id) {
         </div>`;
               })
               .join("")
-          : `<div class="chat-empty">${icon("chat", 32)}<p><strong>${t("เริ่มคุยกับสมาชิกในกลุ่มได้ที่นี่")}</strong></p><small>${t("พูดคุย ปรึกษาเรื่องสินค้า นัดรับ หรือแชร์รายละเอียดกับสมาชิกในกลุ่มได้ที่นี่")}</small></div>`
+          : `<div class="chat-empty">${icon("chat", 32)}<p><strong>${t("เริ่มคุยกับสมาชิกในกลุ่มได้ที่นี่")}</strong></p><small>${group(id) && isAppGroup(group(id)) ? t("พูดคุยเรื่องการเข้าใช้งาน หรือแชร์รายละเอียดกับสมาชิกในกลุ่มได้ที่นี่") : t("พูดคุย ปรึกษาเรื่องสินค้า นัดรับ หรือแชร์รายละเอียดกับสมาชิกในกลุ่มได้ที่นี่")}</small></div>`
       }
     </div>
     ${supabaseConfigured && groupMessageErrors.has(id) ? `<div class="group-chat-sync-error" role="alert">${groupMessageSyncError(groupMessageErrors.get(id))} <button type="button" class="button outline" data-action="retry-group-messages" data-id="${escape(id)}">${t("ลองอีกครั้ง")}</button></div>` : ""}
@@ -5781,6 +5787,17 @@ function updateCreateFormUI() {
   });
   const groupNameLabel = form.querySelector('[name="name"]')?.closest("label");
   if (groupNameLabel?.firstChild) groupNameLabel.firstChild.textContent = kind === "sale" ? t("ชื่อรายการขาย") + " " : t("ชื่อกลุ่ม") + " ";
+  // An app category is always an app: no shipping and no pickup to choose.
+  const appCategory = APP_CATEGORIES.includes(selectedCreateCategories[0]);
+  const physicalType = form.querySelector('[name="productType"][value="physical"]');
+  if (appCategory && physicalType?.checked) {
+    form.querySelector('[name="productType"][value="digital"]').checked = true;
+    form.dataset.autoApp = "1";
+  } else if (!appCategory && form.dataset.autoApp) {
+    physicalType.checked = true;
+    delete form.dataset.autoApp;
+  }
+  if (physicalType) physicalType.disabled = appCategory;
   const digital = form.querySelector('[name="productType"]:checked')?.value === "digital";
   const digitalFields = form.querySelector("#digital-product-fields");
   const deliverySection = form.querySelector("#physical-delivery-section");
@@ -5931,7 +5948,7 @@ function updatePreview() {
       costs = costBreakdown(formCosts(d), count),
       moneyOrZero = (value) => money(Number.isFinite(value) ? value : 0);
     const seat = seatPrice(formCosts(d), count, count - 1);
-    box.innerHTML = `<small>${d.get("billing") === "monthly" ? t("ราคาต่อที่นั่งต่อเดือน") : t("ราคาต่อที่นั่ง")}</small><strong>${moneyOrZero(seat)} ${t("/ คน")}</strong><p>${inPerson ? t("สมาชิกจ่ายคุณเองตอนรับของ ไม่หักค่าคอม") : t("รวมค่าส่งแล้ว ค่าคอม 2% หักจากเงินที่คุณได้รับ ไม่บวกเพิ่มให้สมาชิก")}</p>`;
+    box.innerHTML = `<small>${d.get("billing") === "monthly" ? t("ราคาต่อที่นั่งต่อเดือน") : t("ราคาต่อที่นั่ง")}</small><strong>${moneyOrZero(seat)} ${t("/ คน")}</strong><p>${inPerson ? t("สมาชิกจ่ายคุณเองตอนรับของ ไม่หักค่าคอม") : f.dataset.productType === "digital" ? t("ค่าคอม 2% หักจากเงินที่คุณได้รับ ไม่บวกเพิ่มให้สมาชิก") : t("รวมค่าส่งแล้ว ค่าคอม 2% หักจากเงินที่คุณได้รับ ไม่บวกเพิ่มให้สมาชิก")}</p>`;
     const put = (selector, value) => { const el = document.querySelector(selector); if (el) el.textContent = value; };
     put("#summary-product-title", d.get("productTitle") || t("ชื่อสินค้า"));
     put("#summary-product-category", selectedCreateCategories.map((x) => t(x)).join(" · ") || t("หมวดหมู่สินค้า"));
@@ -5944,12 +5961,12 @@ function updatePreview() {
     put("#summary-members", `${d.get("minimumMembers") || "2"}–${count} ${t("คน")}`);
     put("#summary-deadline", d.get("billing") === "monthly" ? (d.get("payDay") ? t("จ่ายทุกวันที่ {day}", { day: d.get("payDay") }) : "—") : d.get("closesAt") || "—");
     const deliveryLabels = { ship_to_owner: "จัดส่งรวม", ship_separately: "จัดส่งแยก", pickup: "นัดรับ" };
-    put("#summary-delivery", f.dataset.productType === "digital" ? t("ส่งมอบสิทธิ์ดิจิทัล") : t(deliveryLabels[d.get("deliveryMethod")] || "จัดส่งรวม"));
+    put("#summary-delivery", f.dataset.productType === "digital" ? t("หัวกลุ่มให้สิทธิ์ใช้งาน") : t(deliveryLabels[d.get("deliveryMethod")] || "จัดส่งรวม"));
     put("#summary-visibility", t(({ public: "สาธารณะ", link: "เฉพาะผู้มีลิงก์", private: "ส่วนตัว" })[d.get("visibilityMode")] || "สาธารณะ"));
     const image = document.querySelector("#create-summary-image");
     if (image) image.innerHTML = groupImages[0] ? `<img src="${groupImages[0]}" alt=""/>` : icon("package", 32);
     const review = f.querySelector("#create-review-summary");
-    if (review) review.innerHTML = `<strong>${escape(d.get("productTitle") || t("ชื่อสินค้า"))}</strong><p>${escape(d.get("name") || "—")} · ${escape(t(deliveryLabels[d.get("deliveryMethod")] || "จัดส่งรวม"))}</p><b>${moneyOrZero(seat)} / ${t("คน")}</b>`;
+    if (review) review.innerHTML = `<strong>${escape(d.get("productTitle") || t("ชื่อสินค้า"))}</strong><p>${escape(d.get("name") || "—")} · ${escape(f.dataset.productType === "digital" ? t("หัวกลุ่มให้สิทธิ์ใช้งาน") : t(deliveryLabels[d.get("deliveryMethod")] || "จัดส่งรวม"))}</p><b>${moneyOrZero(seat)} / ${t("คน")}</b>`;
   } catch (e) {
     box.innerHTML = `<small>${escape(errorMessage(e))}</small>`;
   }
@@ -7304,8 +7321,8 @@ document.addEventListener("click", async (e) => {
         }
       } catch (err) {
         const message = String(err?.message || "");
-        if (message.includes("group_not_finished")) throw new Error(t("ยังปิดไม่ได้: ต้องให้สมาชิกทุกคนจ่ายและยืนยันว่าได้รับของก่อน"));
-        if (message.includes("group_still_active")) throw new Error(t("ยังซ่อนไม่ได้: รอให้คุณได้รับของก่อน"));
+        if (message.includes("group_not_finished")) throw new Error(isAppGroup(current) ? t("ยังปิดไม่ได้: ต้องให้สมาชิกทุกคนจ่ายและยืนยันว่าใช้งานได้ก่อน") : t("ยังปิดไม่ได้: ต้องให้สมาชิกทุกคนจ่ายและยืนยันว่าได้รับของก่อน"));
+        if (message.includes("group_still_active")) throw new Error(isAppGroup(current) ? t("ยังซ่อนไม่ได้: รอให้คุณใช้งานได้ก่อน") : t("ยังซ่อนไม่ได้: รอให้คุณได้รับของก่อน"));
         throw err;
       }
       render();
@@ -7355,7 +7372,7 @@ document.addEventListener("click", async (e) => {
     } else if (action === "report-problem") {
       document.querySelector("#problem-dialog")?.remove();
       const attrs = [["id", btn.dataset.id], ["cycle", btn.dataset.cycle]].filter(([, v]) => v).map(([k, v]) => `data-${k}="${escape(v)}"`).join(" ");
-      document.body.insertAdjacentHTML("beforeend", problemDialog(attrs));
+      document.body.insertAdjacentHTML("beforeend", problemDialog(attrs, Boolean(group(btn.dataset.id) && isAppGroup(group(btn.dataset.id)))));
       const dialog = document.querySelector("#problem-dialog");
       dialog.addEventListener("close", () => dialog.remove(), { once: true });
       dialog.showModal();
@@ -7419,15 +7436,15 @@ document.addEventListener("click", async (e) => {
     } else if (action === "mark-shipped") {
       const current = group(id);
       if (!current || current.ownerId !== state.user?.id) throw Object.assign(new Error(), { code: "orderUnauthorized" });
-      const pickup = "pickup" in btn.dataset;
-      if (!confirm(pickup ? t("ให้ของสมาชิกที่จ่ายแล้วครบทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS }) : t("ยืนยันว่าส่งของหรือส่งมอบสิทธิ์ให้สมาชิกที่จ่ายแล้วทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS })))
+      const pickup = "pickup" in btn.dataset, app = isAppGroup(current);
+      if (!confirm(app ? t("ให้สิทธิ์ใช้งานสมาชิกที่จ่ายแล้วครบทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS }) : pickup ? t("ให้ของสมาชิกที่จ่ายแล้วครบทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS }) : t("ยืนยันว่าส่งของหรือส่งมอบสิทธิ์ให้สมาชิกที่จ่ายแล้วทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS })))
         return;
       if (!supabaseConfigured) throw new Error(t("ใช้ได้เมื่อเชื่อมต่อระบบชำระเงินจริง"));
       const cycleNumber = btn.dataset.cycle ? Number(btn.dataset.cycle) : null;
       await markSupabaseShipped(id, cycleNumber);
       if (!(await refreshSupabaseGroups(actionSession))) return;
       render();
-      alertMessage(pickup ? t("บันทึกแล้ว รอสมาชิกยืนยันว่าได้ของ") : t("แจ้งส่งของแล้ว ระบบจะยืนยันรับของอัตโนมัติใน {days} วันถ้าไม่มีปัญหา", { days: AUTO_RECEIPT_DAYS }));
+      alertMessage(pickup ? t("บันทึกแล้ว รอสมาชิกยืนยันว่าได้ของ") : t(app ? "แจ้งให้สิทธิ์แล้ว ระบบจะยืนยันให้อัตโนมัติใน {days} วันถ้าไม่มีปัญหา" : "แจ้งส่งของแล้ว ระบบจะยืนยันรับของอัตโนมัติใน {days} วันถ้าไม่มีปัญหา", { days: AUTO_RECEIPT_DAYS }));
     } else if (action === "sale-mark-shipped" || action === "sale-skip-days" || action === "sale-admin-resolve") {
       // Demo/test only: seller ships one order; test helpers jump the clock or play the admin.
       const current = group(id);
@@ -7453,19 +7470,19 @@ document.addEventListener("click", async (e) => {
       const current = group(id);
       if (!current || !current.members.includes(state.user?.id) || current.ownerId === state.user.id)
         throw Object.assign(new Error(), { code: "orderUnauthorized" });
-      if (!confirm("pickup" in btn.dataset ? t("ได้รับของและจ่ายเงินให้หัวกลุ่มเรียบร้อยแล้วใช่ไหม? ยืนยันแล้วแก้ไม่ได้") : t("ยืนยันว่าได้รับสินค้าหรือใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้เจ้าของกลุ่มเมื่อทุกคนยืนยันครบ")))
+      if (!confirm("pickup" in btn.dataset ? t("ได้รับของและจ่ายเงินให้หัวกลุ่มเรียบร้อยแล้วใช่ไหม? ยืนยันแล้วแก้ไม่ได้") : isAppGroup(current) ? t("ใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้หัวกลุ่มเมื่อทุกคนยืนยันครบ") : t("ยืนยันว่าได้รับสินค้าหรือใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้เจ้าของกลุ่มเมื่อทุกคนยืนยันครบ")))
         return;
       if (!supabaseConfigured) throw new Error(t("ยืนยันรับสินค้าได้เมื่อเชื่อมต่อระบบชำระเงินจริง"));
       await confirmSupabaseReceipt(id);
       if (!(await refreshSupabaseGroups(actionSession))) return;
       render();
-      alertMessage(t("ยืนยันรับสินค้าแล้ว ขอบคุณครับ"));
+      alertMessage(isAppGroup(current) ? t("ยืนยันแล้ว ขอบคุณครับ") : t("ยืนยันรับสินค้าแล้ว ขอบคุณครับ"));
     } else if (action === "confirm-cycle-receipt") {
       const current = group(id),
         number = Number(btn.dataset.cycle);
       if (!current || !current.members.includes(state.user?.id))
         throw Object.assign(new Error(), { code: "orderUnauthorized" });
-      if (!confirm(t("ยืนยันว่าได้รับสินค้าหรือใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้เจ้าของกลุ่มเมื่อทุกคนยืนยันครบ")))
+      if (!confirm(isAppGroup(current) ? t("ใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้หัวกลุ่มเมื่อทุกคนยืนยันครบ") : t("ยืนยันว่าได้รับสินค้าหรือใช้งานได้แล้วใช่ไหม? ยืนยันแล้วเงินของคุณจะถูกโอนให้เจ้าของกลุ่มเมื่อทุกคนยืนยันครบ")))
         return;
       if (supabaseConfigured) {
         await confirmSupabaseCycleReceipt(id, number);
@@ -7474,7 +7491,7 @@ document.addEventListener("click", async (e) => {
         updateGroup(confirmCycleReceipt(current, state.user.id, number));
       }
       render();
-      alertMessage(t("ยืนยันรับสินค้าแล้ว ขอบคุณครับ"));
+      alertMessage(isAppGroup(current) ? t("ยืนยันแล้ว ขอบคุณครับ") : t("ยืนยันรับสินค้าแล้ว ขอบคุณครับ"));
     } else if (action === "redeem-promo") {
       if (!state.user) throw Object.assign(new Error(), { code: "orderUnauthorized" });
       const code = String(document.querySelector("#promo-code-input")?.value || "").trim();
