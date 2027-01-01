@@ -172,6 +172,8 @@ import {
   saveSupabasePayoutQr,
   markSupabaseShipped,
   sendSupabaseParcel,
+  setSupabaseMeetup,
+  answerSupabaseMeetup,
   closeSupabaseGroup,
   hideSupabaseGroup,
   endSupabaseGroupAfterCycle,
@@ -2523,6 +2525,8 @@ function groupPage(id) {
     ? t("ปิดรับสมาชิก")
     : !full
       ? t("กำลังเปิดรับสมาชิก")
+      : meetsFirst(g, p)
+        ? g.meetup ? t("นัดรับแล้ว") : t("สมาชิกครบ รอนัดรับ")
       : allApproved(g)
         ? supabaseConfigured ? t("ยอดกลุ่มพร้อมแล้ว") : t("พร้อมสรุปคำสั่งซื้อ")
         : allMembersApproved
@@ -2568,7 +2572,10 @@ const stepButton = (label, attrs, kind = "primary") => `<button type="button" cl
 const groupStepBar = (labels, at) => `<ol class="group-steps">${labels.map((label, i) => `<li class="${i + 1 < at ? "is-done" : i + 1 === at ? "is-current" : ""}"${i + 1 === at ? ' aria-current="step"' : ""}><i>${i + 1 < at ? "✓" : i + 1}</i><span>${label}</span></li>`).join("")}</ol>`;
 /** How the item reaches members. App groups made with an old delivery choice still count as digital. */
 const handoverMethod = (g, p = listing(g.listingId)) => p?.productDetails?.type === "digital" || ["แอปพลิเคชันและเว็บไซต์", "สินค้าดิจิทัล"].includes(g.category || p?.category) ? "digital" : (g.details || g).deliveryMethod;
+/** One-time pickup groups meet first and pay on seeing the item. */
+const meetsFirst = (g, p) => supabaseConfigured && g.billing !== "monthly" && seatPriced(g.costs) && !saleMode(g) && handoverMethod(g, p) === "pickup";
 const groupStepLabels = (g, p) => {
+  if (meetsFirst(g, p)) return [t("เข้าร่วม"), t("นัดรับของ"), t("เห็นของแล้วจ่าย"), t("ได้ของแล้ว")];
   const method = handoverMethod(g, p);
   const handover = method === "digital" ? t("ส่งมอบ") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
   return [t("เข้าร่วม"), t("แนบสลิป"), handover, t("ได้ของแล้ว")];
@@ -2598,10 +2605,11 @@ function receiptStep(g, id, cycle = null) {
 }
 /** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
 function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
-  const waiting = softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: t("ครบแล้วค่อยโอน") });
+  const meets = meetsFirst(g, p), waiting = softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: meets ? t("ครบแล้วค่อยนัดรับของ") : t("ครบแล้วค่อยโอน") });
   const me = state.user?.id, approved = g.approvals[me] === g.revision, rejected = report?.status === "rejected" ? report : null;
   let at = 1, body = "";
   if (!isMember) body = !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : softBox({ title: t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") });
+  else if (meets && !isOwner && full && (!g.closedAt || report)) ({ at, body } = meetMemberStep(g, id, amount, report));
   else if (report?.status === "verified") {
     const received = seatMode && !isOwner && receiptDone(receiptState({ received: g.myReceipt, shippedAt: groupShipment(g), dispute: myDispute(g) }));
     at = received ? 5 : groupShipment(g) || g.parcels?.one?.[me] ? 4 : 3;
@@ -2650,17 +2658,200 @@ function ownerDelivery(g, id, { cycle = null, payers, paid, shippedAt }) {
     + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g, round), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`, canShip: !posted && paid.length > 0 })
     + Object.entries(sent).map(([memberId, parcel]) => parcelCard(parcel, t("ส่งให้ {name}", { name: escape(name(memberId)) }))).join("");
 }
+/** Pickup details being filled in, kept here because a background refresh redraws the page. */
+let meetDraft = {}, meetEditing = null;
+const localInput = (date) => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+function keepMeetDraft() {
+  const form = document.querySelector("[data-meet-form]");
+  if (!form) return;
+  const id = form.dataset.meetForm, field = (key) => form.querySelector(`[name="${key}"]`).value;
+  if (meetDraft.id !== id) meetDraft = { id, pin: group(id)?.meetup?.pin || null };
+  Object.assign(meetDraft, { place: field("meetPlace"), spot: field("meetSpot"), at: field("meetAt") });
+}
+function meetForm(g, id) {
+  const soon = new Date(Date.now() + 86_400_000);
+  soon.setHours(16, 0, 0, 0);
+  const now = meetDraft.id === id ? meetDraft : { place: g.meetup?.place || (g.details || g).pickupLocation || "", spot: g.meetup?.spot || "", at: localInput(g.meetup ? new Date(g.meetup.at) : soon) };
+  return `<div class="meet-form" data-meet-form="${escape(id)}"><label>${t("สถานที่นัดรับ (ที่สาธารณะ)")}<input name="meetPlace" maxlength="180" autocomplete="off" value="${escape(now.place)}"/></label><button type="button" class="button outline full" data-pin-search>${icon("search", 17)} ${t("ค้นหาแล้วปักหมุด")}</button><div class="meet-map" data-meet-map="${escape(id)}" data-edit aria-label="${t("แผนที่จุดนัดรับ")}"></div><small data-pin-status role="status">${t("พิมพ์ชื่อสถานที่แล้วกดค้นหา หรือแตะแผนที่เพื่อปักหมุด")}</small><div class="pin-results" data-pin-results></div><label>${t("จุดยืนรอ (ไม่บังคับ)")}<input name="meetSpot" maxlength="120" placeholder="${t("เช่น ตรงประตู 1")}" value="${escape(now.spot)}"/></label><label>${t("วันและเวลา")}<input name="meetAt" type="datetime-local" value="${escape(now.at)}"/></label>${stepButton(t("แจ้งนัดรับ"), `data-action="meet-set" data-id="${escape(id)}"`)}${g.meetup ? stepButton(t("ยกเลิก"), `data-action="meet-edit" data-id="${escape(id)}"`, "outline") : ""}</div>`;
+}
+function meetPlace(g, id) {
+  const meet = g.meetup;
+  if (!meet) return "";
+  const when = new Date(meet.at).toLocaleString(locale === "en" ? "en-GB" : "th-TH", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return softBox({ title: t("นัดรับของ"), rows: [[t("สถานที่"), escape(meet.place)], ...(meet.spot ? [[t("จุดยืนรอ"), escape(meet.spot)]] : []), [t("เวลา"), escape(when)]] })
+    + (meet.pin ? `<div class="meet-map" data-meet-map="${escape(id)}" aria-label="${t("แผนที่จุดนัดรับ")}"></div><a class="meet-map-link" href="https://www.google.com/maps/search/?api=1&query=${Number(meet.pin.lat)},${Number(meet.pin.lng)}" target="_blank" rel="noopener noreferrer">${icon("map-pin", 16)} ${t("เปิดใน Google Maps")}</a>` : "");
+}
+/** Member of a pickup group: agree to the meeting, see the item, pay and attach the slip, confirm. */
+function meetMemberStep(g, id, amount, report) {
+  const key = `data-id="${escape(id)}"`, answer = g.meetAnswers?.[state.user.id]?.state, place = meetPlace(g, id);
+  const next = (to) => `data-action="meet-answer" data-next="${to}" ${key}`, refuse = stepButton(t("ของไม่ตรง ไม่รับ"), next("declined"), "danger-soft");
+  if (report?.status === "verified") {
+    const shippedAt = groupShipment(g), dispute = myDispute(g), rs = receiptState({ received: g.myReceipt, shippedAt, dispute });
+    if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return { at: receiptDone(rs) ? 5 : 4, body: receiptPanel({ state: rs, shippedAt, dispute, confirmAction: "confirm-receipt", attrs: key, shipLabel: "หัวกลุ่มแจ้งว่าให้ของแล้ว" }) };
+    if (!g.meetup && !shippedAt) return { at: 2, body: softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว รอหัวกลุ่มนัดรับ"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") }) + stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${key}`, "danger-soft") };
+    return { at: 4, body: softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว"), note: shippedAt ? t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) : t("รับของแล้วกด “ได้ของแล้ว” หัวกลุ่มถึงจะได้เงิน") }) + place + stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" ${key}`) + stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${key}`, "danger-soft") };
+  }
+  if (report?.status === "reported") return { at: 3, body: softBox({ icon: "clock", title: t("กำลังตรวจสลิป"), note: t("รอผลก่อนแยกกัน") }) + place };
+  const later = `<p class="meet-note">${t("ยังไม่ต้องจ่ายตอนนี้")}</p>`;
+  if (!g.meetup) return { at: 2, body: softBox({ icon: "clock", title: t("รอหัวกลุ่มนัดรับ"), note: t("ยังไม่ต้องจ่ายตอนนี้") }) };
+  if (answer === "agreed") return { at: 3, body: later + place + stepButton(t("เห็นของแล้ว ไปจ่าย"), next("seen")) + refuse };
+  if (answer === "seen") return { at: 3, body: slipStep(g, id, amount, report?.status === "rejected" ? report : null) + refuse + stepButton(t("ย้อนกลับ"), next("agreed"), "subtle") };
+  if (answer === "declined") return { at: 3, body: softBox({ tone: "amber", title: t("คุณไม่รับของ และไม่ได้จ่ายเงิน") }) + stepButton(t("เปลี่ยนใจ กลับไปนัดรับ"), next("agreed"), "outline") };
+  return { at: 2, body: later + place + stepButton(t("ตกลงตามนี้"), next("agreed")) };
+}
+/** Everyone has paid or refused, and somebody paid. */
+const meetSettled = (g, payers, paid) => paid.length > 0 && payers.every((memberId) => paid.includes(memberId) || (g.meetAnswers?.[memberId]?.state === "declined" && g.memberSlips?.[memberId] !== "reported"));
+/** Host of a pickup group: set the meeting, watch who agreed and paid, then hand the items over. */
+function meetOwnerStep(g, id, { payers, paid, settled, shippedAt }) {
+  const key = `data-id="${escape(id)}"`, answers = payers.map((memberId) => g.meetAnswers?.[memberId]?.state);
+  const disputes = openDisputeCount(g), problems = disputes ? softBox({ tone: "red", icon: "alert-circle", title: t("มีผู้ซื้อแจ้งปัญหา {count} คน", { count: disputes }), note: t("ตัวกลางพักเงินไว้จนกว่าทีมงานจะตรวจสอบเสร็จ ลองคุยกับผู้ซื้อเพื่อแก้ปัญหา") }) : "";
+  if (shippedAt) return softBox({ tone: "green", icon: "check", title: t("ให้ของแล้ว"), rows: [[t("ยืนยันรับของอัตโนมัติ"), shortDate(autoReceiptAt(shippedAt))]], note: t("รอสมาชิกยืนยันว่าได้ของ") }) + problems;
+  const started = answers.includes("seen");
+  if (!g.meetup || (meetEditing === id && !started)) return (paid.length ? softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว {done} / {count} คน", { done: paid.length, count: payers.length }) }) : "") + meetForm(g, id) + problems;
+  const refused = payers.filter((memberId, i) => answers[i] === "declined" && !g.memberSlips?.[memberId]).map((memberId) => softBox({ tone: "amber", title: t("{name} ไม่รับของ และไม่ได้จ่าย", { name: escape(name(memberId)) }) })).join("");
+  const agreed = payers.filter((memberId, i) => ["agreed", "seen"].includes(answers[i]) || g.memberSlips?.[memberId]).length;
+  const progress = softBox({ ...(settled ? { tone: "green", icon: "check" } : {}), title: t("จ่ายแล้ว {done} / {count} คน", { done: paid.length, count: payers.length }), note: settled ? t("สลิปผ่านแล้ว ให้ของได้เลย") : t("ตกลงนัดแล้ว {done} / {count} คน · รอสลิปผ่านก่อนให้ของ", { done: agreed, count: payers.length }) });
+  return progress + refused + meetPlace(g, id) + (settled ? stepButton(t("ให้ของแล้ว"), `data-action="mark-shipped" data-pickup ${key}`) : "") + (started || settled ? "" : stepButton(t("แก้เวลานัด"), `data-action="meet-edit" ${key}`, "outline")) + problems;
+}
+// Pickup map. The host searches or taps to place the pin; members see the same pin, read-only.
+let meetMap = null, meetMarker = null, pinRequest = 0, pinResults = [];
+const pinStatus = (text) => { const el = document.querySelector("[data-pin-status]"); if (el) el.textContent = t(text); };
+function placePin(point, zoom = meetMap?.getZoom()) {
+  if (!meetMap) return;
+  const pin = { lat: Number(point.lat), lng: Number(point.lng) };
+  keepMeetDraft();
+  meetDraft.pin = pin;
+  if (meetMarker) meetMarker.setLatLng(pin);
+  else {
+    meetMarker = window.L.marker(pin, { draggable: true }).addTo(meetMap);
+    meetMarker.on("dragend", () => placePin(meetMarker.getLatLng()));
+  }
+  meetMap.setView(pin, zoom);
+  pinStatus("ปักหมุดแล้ว ลากหมุดเพื่อขยับได้");
+}
+function clearPin() {
+  meetMarker?.remove();
+  meetMarker = null;
+  meetDraft.pin = null;
+}
+document.addEventListener("input", (event) => {
+  if (!event.target.closest?.("[data-meet-form]")) return;
+  keepMeetDraft();
+  if (event.target.name === "meetPlace" && meetDraft.pin) pinStatus("เปลี่ยนสถานที่ ให้กดค้นหาอีกครั้งเพื่อย้ายหมุด");
+});
+async function initializeMeetMap() {
+  const canvas = document.querySelector("[data-meet-map]");
+  if (meetMap && meetMap.getContainer() === canvas) return;
+  meetMap?.remove();
+  meetMap = meetMarker = null;
+  pinRequest += 1;
+  if (!canvas) return;
+  try {
+    const L = await loadLeaflet();
+    if (!canvas.isConnected || meetMap) return;
+    const edit = "edit" in canvas.dataset, id = canvas.dataset.meetMap, saved = group(id)?.meetup?.pin;
+    const pin = edit && meetDraft.id === id ? meetDraft.pin : saved;
+    meetMap = L.map(canvas, { scrollWheelZoom: false, ...(edit ? {} : { dragging: false, touchZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false }) }).setView(pin || [13.7563, 100.5018], pin ? 16 : 11);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(meetMap);
+    if (!edit) L.marker(pin, { interactive: false, keyboard: false }).addTo(meetMap);
+    else {
+      if (pin) placePin(pin);
+      meetMap.on("click", (event) => placePin(event.latlng));
+    }
+  } catch {
+    if (canvas.isConnected) canvas.textContent = t("โหลดแผนที่ไม่สำเร็จ ลองโหลดหน้าอีกครั้ง");
+  }
+}
+// Nominatim knows more Thai places but can take over 10 seconds, so Photon (also OpenStreetMap data)
+// joins after 2 seconds and the first list with a match wins. Searches are remembered in this browser.
+const PLACE_CACHE = "harnkhong-places";
+async function findPlaces(query) {
+  const key = `${locale}:${query.toLowerCase()}`;
+  let cache = {};
+  try { cache = JSON.parse(localStorage.getItem(PLACE_CACHE)) || {}; } catch {}
+  if (cache[key]) return cache[key];
+  const keep = (places) => {
+    if (places.length) try { localStorage.setItem(PLACE_CACHE, JSON.stringify(Object.fromEntries([...Object.entries(cache), [key, places]].slice(-30)))); } catch {}
+    return places;
+  };
+  const signal = AbortSignal.timeout(20_000);
+  const get = async (url) => { const response = await fetch(url, { signal }); if (!response.ok) throw new Error("placeSearchFailed"); return response.json(); };
+  const text = encodeURIComponent(query);
+  const main = get(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=4&countrycodes=th&accept-language=${locale}&q=${text}`)
+    .then((list) => keep(list.map(({ name, display_name, lat, lon }) => ({ name, display_name, lat, lon }))));
+  const backup = Promise.race([main.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]).then(async () => {
+    if (await Promise.race([main.then((places) => places.length > 0, () => false), Promise.resolve(false)])) return [];
+    const { features } = await get(`https://photon.komoot.io/api/?limit=4&bbox=97.3,5.6,105.7,20.5${locale === "en" ? "&lang=en" : ""}&q=${text}`);
+    return features.filter(({ properties }) => properties.countrycode === "TH" && properties.name).map(({ properties: at, geometry }) => ({
+      name: at.name,
+      display_name: [...new Set([at.name, at.street, at.district, at.city, at.postcode].filter(Boolean))].join(", "),
+      lat: geometry.coordinates[1],
+      lon: geometry.coordinates[0],
+    }));
+  });
+  const some = (places) => places.length ? places : Promise.reject(new Error("noMatch"));
+  try {
+    return keep(await Promise.any([main.then(some), backup.then(some)]));
+  } catch {
+    // No match from either: only an answered search may say "not found".
+    const settled = await Promise.allSettled([main, backup]);
+    if (settled.every(({ status }) => status === "rejected")) throw new Error("placeSearchFailed");
+    return [];
+  }
+}
+async function searchPin(form) {
+  const box = form.querySelector("[data-pin-results]"), query = form.querySelector('[name="meetPlace"]').value.trim();
+  box.innerHTML = "";
+  if (!query) return pinStatus("พิมพ์ชื่อสถานที่ก่อน");
+  const request = ++pinRequest;
+  pinStatus("กำลังค้นหาตำแหน่ง…");
+  try {
+    const found = await findPlaces(query);
+    if (request !== pinRequest || !form.isConnected) return;
+    pinResults = found || [];
+    if (!pinResults.length) clearPin();
+    if (!pinResults.length) return pinStatus("ไม่พบสถานที่นี้ ลองพิมพ์ชื่ออื่นหรือปักหมุดเอง");
+    // The best match gets the pin straight away; the list is there to correct it.
+    choosePin(form, 0);
+    if (pinResults.length > 1) {
+      pinStatus("เจอหลายที่ เลือกที่ถูกต้อง");
+      box.innerHTML = pinResults.map((place, i) => `<button type="button" data-pin-pick="${i}" aria-pressed="${i === 0}"><b>${escape(place.name || query)}</b><small>${escape(place.display_name)}</small></button>`).join("");
+    }
+  } catch {
+    if (request === pinRequest) pinStatus("ค้นหาสถานที่ไม่สำเร็จ ลองอีกครั้ง");
+  }
+}
+function choosePin(form, index) {
+  const place = pinResults[index];
+  if (!place) return;
+  if (place.name) form.querySelector('[name="meetPlace"]').value = place.name.slice(0, 180);
+  placePin({ lat: place.lat, lng: place.lon }, 16);
+  form.querySelectorAll("[data-pin-pick]").forEach((button) => button.setAttribute("aria-pressed", String(Number(button.dataset.pinPick) === index)));
+}
+document.addEventListener("click", (event) => {
+  const form = event.target.closest?.("[data-meet-form]");
+  if (!form) return;
+  if (event.target.closest("[data-pin-search]")) void searchPin(form);
+  const pick = event.target.closest("[data-pin-pick]");
+  if (pick) choosePin(form, Number(pick.dataset.pinPick));
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.isComposing || event.target.name !== "meetPlace") return;
+  event.preventDefault();
+  void searchPin(event.target.closest("[data-meet-form]"));
+});
 /** Owner of a seat-priced group: wait for members and their slips, ship, get paid. */
 function ownerStepsCard(g, p, id, { full, locked, remaining, approved, net, rows, actions }) {
   const shippedAt = groupShipment(g), paidOut = (g.payoutsReceived || []).length > 0;
   const payers = g.members.filter((memberId) => memberId !== g.ownerId), paid = payers.filter((memberId) => g.memberSlips?.[memberId] === "verified");
-  const at = paidOut ? 5 : shippedAt ? 4 : !full ? 1 : payers.length && paid.length === payers.length ? 3 : 2;
+  const meets = meetsFirst(g, p), settled = meets && meetSettled(g, payers, paid);
+  const at = paidOut ? 5 : shippedAt ? 4 : !full ? 1 : meets ? !g.meetup ? 2 : settled ? 4 : 3 : payers.length && paid.length === payers.length ? 3 : 2;
   const body = !full && !g.closedAt && !locked
-    ? softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: t("ครบแล้วสมาชิกจะโอนและแนบสลิป") })
+    ? softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: meetsFirst(g, p) ? t("ครบแล้วค่อยนัดรับของ") : t("ครบแล้วสมาชิกจะโอนและแนบสลิป") })
     : !supabaseConfigured && full && !approved && !locked && !g.closedAt
       ? softBox({ title: t("สมาชิกครบแล้ว"), note: t("ยืนยันยอดเพื่อเริ่มกลุ่ม คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดกลุ่ม"), `data-action="approve-owner" data-id="${escape(id)}" data-revision="${g.revision}"`)
       : "";
-  const ship = supabaseConfigured && full && !g.closedAt ? ownerDelivery(g, id, { payers, paid, shippedAt }) : "";
+  const ship = supabaseConfigured && full && !g.closedAt ? meets ? meetOwnerStep(g, id, { payers, paid, settled, shippedAt }) : ownerDelivery(g, id, { payers, paid, shippedAt }) : "";
   const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut)) ? closeGroupBox(g) : "";
   const account = myPayoutAccount() ? "" : a("/profile#payout-account", `<span class="payout-warn-icon">${icon("alert-circle", 26)}</span><span><b>${t("ยังไม่มีบัญชีรับเงิน")}</b><small>${t("เพิ่มบัญชีเพื่อรับโอนเงินจากกลุ่ม")}</small></span>${icon("chevron", 20)}`, "payout-warning");
   return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong><details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details><div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
@@ -2672,6 +2863,7 @@ function memberSlipBadge(g, memberId, cycle, inCycle) {
   if (cycle && !inCycle) return `<span class="member-approval">${t("เริ่มจ่ายรอบหน้า")}</span>`;
   const report = g.paymentReport && Number(g.paymentReport.revision) === Number(g.revision) ? g.paymentReport.status : null;
   const status = cycle ? cycle.payments?.[memberId] : seesAll ? g.memberSlips?.[memberId] : report;
+  if (!status && meetsFirst(g)) return `<span class="member-approval">${{ agreed: t("ตกลงนัดแล้ว"), seen: t("เห็นของแล้ว"), declined: t("ไม่รับของ") }[g.meetAnswers?.[memberId]?.state] || (g.meetup ? t("ยังไม่ตอบนัด") : t("รอนัดรับ"))}</span>`;
   const label = { verified: t("สลิปผ่านแล้ว"), reported: t("กำลังตรวจสลิป"), rejected: t("สลิปไม่ผ่าน") }[status] || t("รอแนบสลิป");
   return `<span class="member-approval ${status === "verified" ? "approved" : ""}">${label}</span>`;
 }
@@ -2692,7 +2884,7 @@ function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategorie
             <div class="group-product-price"><span>${t("ราคาสินค้า")}</span><strong>${money(p.price ?? g.costs.product)}</strong></div>
           </div>
           <div class="group-identity-footer"><span class="chip">${groupDetails.visibilityMode === "private" ? t("ส่วนตัว") : g.visibility === "link" ? t("เฉพาะผู้มีลิงก์") : t("กลุ่มสาธารณะ")}</span>${g.images?.length ? gallery(g.images) : ""}</div>
-          <div class="group-created-details">${groupDetails.minimumMembers ? `<span>${t("สมาชิกขั้นต่ำ")}: <strong>${groupDetails.minimumMembers} ${t("คน")}</strong></span>` : ""}${g.billing === "monthly" && g.payDay ? `<span>${t("จ่ายทุกเดือน")}: <strong>${t("วันที่ {day}", { day: g.payDay })}</strong></span>` : groupDetails.closesAt ? `<span>${t("ปิดรับสมาชิก")}: <strong>${escape(groupDetails.closesAt)}</strong></span>` : ""}${groupDetails.deliveryMethod === "pickup" && groupDetails.pickupLocation ? `<span>${t("สถานที่นัดรับ")}: <strong>${escape(groupDetails.pickupLocation)}</strong></span>` : groupDetails.deliveryMethod ? `<span>${t("วิธีรับสินค้า")}: <strong>${t(({ship_to_owner:"จัดส่งรวม",ship_separately:"จัดส่งแยก",digital:"ส่งมอบสิทธิ์ดิจิทัล",pickup:"นัดรับ"})[groupDetails.deliveryMethod] || "จัดส่งรวม")}</strong></span>` : ""}${groupDetails.digitalHandoff ? `<span>${t("การส่งมอบสิทธิ์")}: <strong>${escape(groupDetails.digitalHandoff)}</strong></span>` : ""}${groupDetails.memberNote ? `<p>${t("หมายเหตุถึงสมาชิก")}: ${escape(groupDetails.memberNote)}</p>` : ""}</div>
+          <div class="group-created-details">${groupDetails.minimumMembers ? `<span>${t("สมาชิกขั้นต่ำ")}: <strong>${groupDetails.minimumMembers} ${t("คน")}</strong></span>` : ""}${g.billing === "monthly" && g.payDay ? `<span>${t("จ่ายทุกเดือน")}: <strong>${t("วันที่ {day}", { day: g.payDay })}</strong></span>` : groupDetails.closesAt ? `<span>${t("ปิดรับสมาชิก")}: <strong>${escape(groupDetails.closesAt)}</strong></span>` : ""}${groupDetails.deliveryMethod === "pickup" && (g.meetup || groupDetails.pickupLocation) ? `<span>${t("สถานที่นัดรับ")}: <strong>${escape(g.meetup?.place || groupDetails.pickupLocation)}</strong></span>` : groupDetails.deliveryMethod ? `<span>${t("วิธีรับสินค้า")}: <strong>${t(({ship_to_owner:"จัดส่งรวม",ship_separately:"จัดส่งแยก",digital:"ส่งมอบสิทธิ์ดิจิทัล",pickup:"นัดรับ"})[groupDetails.deliveryMethod] || "จัดส่งรวม")}</strong></span>` : ""}${groupDetails.digitalHandoff ? `<span>${t("การส่งมอบสิทธิ์")}: <strong>${escape(groupDetails.digitalHandoff)}</strong></span>` : ""}${groupDetails.memberNote ? `<p>${t("หมายเหตุถึงสมาชิก")}: ${escape(groupDetails.memberNote)}</p>` : ""}</div>
         </section>
         <section class="members-card group-members-card" aria-labelledby="members-heading">
           <div class="group-section-head"><div><h2 id="members-heading">${unitMode(g) ? t("จองแล้ว {count} / {capacity} ส่วน", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</h2><p>${status}</p></div><strong>${remaining ? unitMode(g) ? t("เหลือ {count} ส่วน", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : unitMode(g) ? t("จองครบทุกส่วนแล้ว") : t("สมาชิกครบแล้ว")}</strong></div>
@@ -3974,6 +4166,10 @@ function notificationFeed() {
     for (const payout of g.payoutsReceived || []) {
       items.push({ id: `out:${g.id}:${payout.paid_at}`, kind: "group", title: t("ได้รับเงินจากกลุ่มแล้ว"), body: `${g.name} · ${money(Number(payout.net_satang) || 0)}`, href: `/groups/${g.id}`, at: payout.paid_at });
     }
+    if (g.meetup && g.ownerId !== me && meetsFirst(g))
+      items.push({ id: `meet:${g.id}:${g.meetup.setAt}`, kind: "group", title: t("หัวกลุ่มนัดรับของแล้ว"), body: `${g.name} · ${g.meetup.place}`, href: `/groups/${g.id}`, at: g.meetup.setAt });
+    if (g.ownerId === me) for (const [memberId, answer] of Object.entries(g.meetAnswers || {}))
+      if (answer.state !== "seen") items.push({ id: `meet:${g.id}:${memberId}:${answer.state}:${answer.at}`, kind: "group", title: answer.state === "declined" ? t("มีสมาชิกไม่รับของ") : t("มีสมาชิกตกลงนัดรับ"), body: `${g.name} · ${name(memberId)}`, href: `/groups/${g.id}`, at: answer.at });
     const report = g.paymentReport;
     if (report?.status === "verified" && Number(report.revision) === Number(g.revision))
       items.push({ id: `slip:${g.id}:r${g.revision}:verified`, kind: "system", title: t("สลิปผ่านแล้ว"), body: `${g.name} · ${money(Number(report.amount_satang) || 0)}`, href: `/groups/${g.id}`, at: report.reported_at });
@@ -5352,6 +5548,7 @@ function render() {
 
   initializeListingEditor();
   initializeListingMap();
+  void initializeMeetMap();
   void initializeSecondhandDetailMap();
   initializeSecondhandCheckout();
   initializeSecondhandPendingCountdown();
@@ -6836,7 +7033,7 @@ document.addEventListener("click", async (e) => {
         await joinSupabaseGroup(id, token);
         if (!(await refreshSupabaseGroups(actionSession))) return;
         go(`/groups/${id}`);
-        alertMessage(t("เข้าร่วมกลุ่มแล้ว กรุณายืนยันยอดใหม่"));
+        alertMessage(t("เข้าร่วมกลุ่มแล้ว"));
       } else {
         if (requestMarketplace.joinBlockedByReservation(group(id), state.user.id))
           throw Object.assign(new Error(t("กลุ่มนี้เต็มแล้ว")), { code: "fullGroup" });
@@ -6868,7 +7065,7 @@ document.addEventListener("click", async (e) => {
             ),
           );
         go(`/groups/${id}`);
-        alertMessage(t("เข้าร่วมกลุ่มแล้ว กรุณายืนยันยอดใหม่"));
+        alertMessage(t("เข้าร่วมกลุ่มแล้ว"));
       }
     } else if (action === "leave") {
       const current = group(id);
@@ -7151,6 +7348,39 @@ document.addEventListener("click", async (e) => {
       dialog.addEventListener("close", () => dialog.remove(), { once: true });
       dialog.showModal();
       return;
+    } else if (action === "meet-set") {
+      keepMeetDraft();
+      const draft = meetDraft, at = new Date(draft.at || ""), place = draft.place.trim();
+      if (!place || Number.isNaN(at.valueOf())) return alertMessage(t("กรอกสถานที่และเวลานัดรับให้ครบ"));
+      if (at < new Date()) return alertMessage(t("เวลานัดต้องเป็นเวลาที่ยังไม่ถึง"));
+      btn.disabled = true;
+      try {
+        await setSupabaseMeetup(id, { place, at: at.toISOString(), spot: draft.spot.trim(), pin: draft.pin });
+      } catch (error) {
+        btn.disabled = false;
+        if (/meetup_started/.test(error?.message || "")) return alertMessage(t("เริ่มรับของแล้ว เปลี่ยนเวลานัดไม่ได้"));
+        throw error;
+      }
+      meetDraft = {};
+      meetEditing = null;
+      if (!(await refreshSupabaseGroups(actionSession))) return;
+      render();
+      alertMessage(t("แจ้งนัดรับแล้ว"));
+    } else if (action === "meet-edit") {
+      meetEditing = meetEditing === id ? null : id;
+      meetDraft = {};
+      render();
+    } else if (action === "meet-answer") {
+      if (btn.dataset.next === "declined" && !confirm(t("ยืนยันว่าไม่รับของและไม่จ่ายใช่ไหม?"))) return;
+      btn.disabled = true;
+      try {
+        await answerSupabaseMeetup(id, btn.dataset.next);
+      } catch (error) {
+        btn.disabled = false;
+        if (!/meetup_step|already_paid/.test(error?.message || "")) throw error;
+      }
+      if (!(await refreshSupabaseGroups(actionSession))) return;
+      render();
     } else if (action === "send-parcel") {
       const current = group(id), { round, member } = btn.dataset;
       if (!current || current.ownerId !== state.user?.id) throw Object.assign(new Error(), { code: "orderUnauthorized" });
@@ -7177,14 +7407,15 @@ document.addEventListener("click", async (e) => {
     } else if (action === "mark-shipped") {
       const current = group(id);
       if (!current || current.ownerId !== state.user?.id) throw Object.assign(new Error(), { code: "orderUnauthorized" });
-      if (!confirm(t("ยืนยันว่าส่งของหรือส่งมอบสิทธิ์ให้สมาชิกที่จ่ายแล้วทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS })))
+      const pickup = "pickup" in btn.dataset;
+      if (!confirm(pickup ? t("ให้ของสมาชิกที่จ่ายแล้วครบทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS }) : t("ยืนยันว่าส่งของหรือส่งมอบสิทธิ์ให้สมาชิกที่จ่ายแล้วทุกคนแล้วใช่ไหม? ถ้าไม่มีใครแจ้งปัญหาภายใน {days} วัน ระบบจะยืนยันรับของให้อัตโนมัติ", { days: AUTO_RECEIPT_DAYS })))
         return;
       if (!supabaseConfigured) throw new Error(t("ใช้ได้เมื่อเชื่อมต่อระบบชำระเงินจริง"));
       const cycleNumber = btn.dataset.cycle ? Number(btn.dataset.cycle) : null;
       await markSupabaseShipped(id, cycleNumber);
       if (!(await refreshSupabaseGroups(actionSession))) return;
       render();
-      alertMessage(t("แจ้งส่งของแล้ว ระบบจะยืนยันรับของอัตโนมัติใน {days} วันถ้าไม่มีปัญหา", { days: AUTO_RECEIPT_DAYS }));
+      alertMessage(pickup ? t("บันทึกแล้ว รอสมาชิกยืนยันว่าได้ของ") : t("แจ้งส่งของแล้ว ระบบจะยืนยันรับของอัตโนมัติใน {days} วันถ้าไม่มีปัญหา", { days: AUTO_RECEIPT_DAYS }));
     } else if (action === "sale-mark-shipped" || action === "sale-skip-days" || action === "sale-admin-resolve") {
       // Demo/test only: seller ships one order; test helpers jump the clock or play the admin.
       const current = group(id);

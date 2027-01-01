@@ -73,6 +73,8 @@ export function paymentReminders(groups, userId, now = new Date()) {
     }
     const report = group.paymentReport;
     if (report && Number(report.revision) === Number(group.revision) && ["reported", "verified"].includes(report.status)) continue;
+    // Pickup: paid on seeing the item, so nothing is due before that.
+    if ((group.details || group).deliveryMethod === "pickup" && report?.status !== "rejected") continue;
     const readyAt = oneTimeReadyAt(group);
     if (!readyAt) continue;
     reminders.push({

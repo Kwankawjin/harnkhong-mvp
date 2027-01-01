@@ -77,6 +77,8 @@ export async function loadSupabaseGroups(client = supabase) {
   const disputes = new Map();
   const slips = new Map(); // groups I own: whose slip passed
   const parcels = new Map();
+  const meetups = new Map();
+  const meetAnswers = new Map(); // mine, or everyone's in groups I own
   const hidden = new Set();
   if (memberIds.length && client.auth?.getSession) {
     const { data: sessionData, error: sessionError } =
@@ -144,6 +146,20 @@ export async function loadSupabaseGroups(client = supabase) {
         /* arrive with migration 20270102120000 */
       }
       try {
+        const [meetResult, answerResult] = await Promise.all([
+          client.from("group_meetups").select("group_id,place,spot,lat,lng,meet_at,updated_at"),
+          client.from("group_meetup_members").select("group_id,user_id,state,updated_at"),
+        ]);
+        for (const row of meetResult?.error ? [] : meetResult?.data || [])
+          meetups.set(row.group_id, { place: row.place, spot: row.spot || "", at: row.meet_at, setAt: row.updated_at, pin: row.lat === null ? null : { lat: Number(row.lat), lng: Number(row.lng) } });
+        for (const row of answerResult?.error ? [] : answerResult?.data || []) {
+          if (!meetAnswers.has(row.group_id)) meetAnswers.set(row.group_id, {});
+          meetAnswers.get(row.group_id)[row.user_id] = { state: row.state, at: row.updated_at };
+        }
+      } catch {
+        /* tables arrive with migration 20270102150000 */
+      }
+      try {
         const hiddenResult = await client.from("group_hidden").select("group_id").eq("user_id", userId);
         for (const row of hiddenResult?.error ? [] : hiddenResult?.data || []) hidden.add(row.group_id);
       } catch {
@@ -196,6 +212,8 @@ export async function loadSupabaseGroups(client = supabase) {
       disputes: disputes.get(bundle.group.id) || [],
       memberSlips: slips.get(bundle.group.id) || {},
       parcels: parcels.get(bundle.group.id) || {},
+      meetup: meetups.get(bundle.group.id) || null,
+      meetAnswers: meetAnswers.get(bundle.group.id) || {},
       hiddenForMe: hidden.has(bundle.group.id),
     })),
     names,
@@ -465,6 +483,16 @@ export async function markSupabaseShipped(groupId, cycleNumber = null, note = ""
   const { data, error } = await supabase.rpc("mark_group_shipped", { p_group: groupId, p_cycle_number: cycleNumber, p_note: note || null });
   if (error) throw error;
   return data;
+}
+/** Owner of a pickup group: place and time. Changing it asks everyone to agree again. */
+export async function setSupabaseMeetup(groupId, { place, at, spot, pin }) {
+  const { error } = await supabase.rpc("set_group_meetup", { p_group: groupId, p_place: place, p_at: at, p_spot: spot || "", p_lat: pin?.lat ?? null, p_lng: pin?.lng ?? null });
+  if (error) throw error;
+}
+/** Member of a pickup group: agreed, seen (now pays) or declined. */
+export async function answerSupabaseMeetup(groupId, answer) {
+  const { error } = await supabase.rpc("answer_group_meetup", { p_group: groupId, p_state: answer });
+  if (error) throw error;
 }
 /** Owner: one member's parcel, with its photo and tracking number. The last one marks the group as shipped. */
 export async function sendSupabaseParcel(groupId, cycleNumber, memberId, { carrier, tracking, file }, ownerId) {
