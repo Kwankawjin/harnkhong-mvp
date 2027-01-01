@@ -2109,7 +2109,7 @@ function pastGroupsShowcase() {
   if (!total) return "";
   const latest = groups.find((g) => g.name);
   // A quiet grey summary line, then a compact dark card: numbers on the left, the folder of past groups on the right.
-  // The button opens the folder so its group cards rise out and can be tapped.
+  // The button opens the folder so its group cards rise out; they are only for show and do not open the groups.
   return `<p class="past-groups-line">
     <span>${icon("shield", 14)} ${t("เคยเปิดบน HarnKhong แล้ว {count} กลุ่ม", { count: total.toLocaleString(locale) })} · ${t("ร่วมหาร {count} คน", { count: members.toLocaleString(locale) })}</span>
     ${latest ? `<span class="past-groups-line-latest">${t("ล่าสุด: {name}", { name: escape(latest.name) })}</span>` : ""}
@@ -2188,7 +2188,6 @@ function mountPastGroupsFolder() {
       name: g.kind === "private" ? t("กลุ่มส่วนตัว") : g.name,
       meta: g.kind === "private" ? t("{count} คน", { count: g.members }) : `${t(kindLabel[g.kind])} · ${t("{count} คน", { count: g.members })}`,
       ...(g.image && isLocalImage(g.image) ? { image: g.image } : { art: arts[index % arts.length] }),
-      id: g.id,
     }));
   wirePastGroupsToggle(mount);
   whenReactUi(mount, () => {
@@ -2203,7 +2202,6 @@ function mountPastGroupsFolder() {
         action: "none",
         files,
         width: window.innerWidth <= 480 ? 140 : window.innerWidth <= 760 ? 190 : window.innerWidth <= 1024 ? 220 : 240,
-        onFileSelect: (file) => file.id && go(`/groups/${file.id}`),
       }),
     );
   });

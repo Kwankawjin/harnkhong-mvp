@@ -1006,11 +1006,14 @@ export default function GlassFolder({
                     >
                       {inner}
                     </a>
+                  ) : !onFileSelect ? (
+                    // Nothing to open: the file only rises out to be looked at.
+                    <div {...common}>{inner}</div>
                   ) : (
                     <button
                       {...common}
                       type="button"
-                      onClick={() => onFileSelect?.(file, start + v)}
+                      onClick={() => onFileSelect(file, start + v)}
                     >
                       {inner}
                     </button>
@@ -1230,6 +1233,7 @@ canvas.gf-art[data-ready] { opacity: 1; filter: none; }
     translate .9s var(--gf-ease),
     opacity .9s var(--gf-ease);
 }
+div.gf-sheet { cursor: default; }
 .gf-root[data-tone="dark"] .gf-sheet { background: linear-gradient(180deg, #2c2c30 0%, #1c1c1f 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 0 0 .5px rgba(255, 255, 255, .08), 0 12px 28px -8px rgba(0, 0, 0, .7); }
 .gf-sheet--art { background: #1a1a1d; }
 .gf-root[data-open] .gf-sheet:hover,
