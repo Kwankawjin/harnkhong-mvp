@@ -2,6 +2,7 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
+  "บัญชีกลาง": "Central account",
   "สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ": "Slip passed. Waiting for the host to arrange pickup",
   "ส่งมอบ": "Hand over",
   "ส่งของ": "Ship",
