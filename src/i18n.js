@@ -2,6 +2,17 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
+  "ยืนยันยอดเพื่อเริ่มรอบนี้": "Confirm the total to start this cycle",
+  "ยืนยันยอดรอบนี้": "Confirm this cycle",
+  "รอบนี้ยังไม่มีสมาชิกต้องโอน": "No member needs to pay this cycle",
+  "คนที่เข้าใหม่เริ่มจ่ายรอบหน้า": "New members start paying next cycle",
+  "สลิปผ่านแล้ว {done} / {count} คน": "Slips passed: {done} / {count}",
+  "รอสลิปผ่านก่อนส่งมอบ": "Wait for a slip to pass before handing over",
+  "เริ่มแล้วสมาชิกจะโอนและแนบสลิป": "Once started, members pay and attach slips",
+  "รอหัวกลุ่มเริ่มรอบแรก": "Waiting for the host to start the first cycle",
+  "เริ่มแล้วค่อยโอน": "Pay after it starts",
+  "สลิปผ่านแล้ว รอหัวกลุ่มส่งมอบ": "Slip passed. Waiting for the host to hand over",
+  "หัวกลุ่มแจ้งส่งมอบแล้ว": "The host has handed it over",
   "บัญชีกลาง": "Central account",
   "สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ": "Slip passed. Waiting for the host to arrange pickup",
   "ส่งมอบ": "Hand over",

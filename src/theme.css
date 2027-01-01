@@ -3200,6 +3200,7 @@ body.has-test-banner {
 .group-steps .is-done { color: #15803d; }
 :root .summary-card.steps-card .summary-actions strong { font-size: 1rem; line-height: 1.45; letter-spacing: 0; }
 .slip-step { display: grid; gap: 14px; }
+.due-notice + .slip-step { margin-top: 12px; }
 .slip-qr { display: grid; justify-items: center; gap: 8px; margin: 0; text-align: center; }
 .slip-qr figcaption { font-weight: 600; }
 .slip-address { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 0.86rem; line-height: 1.5; }
