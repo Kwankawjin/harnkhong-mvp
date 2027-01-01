@@ -123,3 +123,30 @@ do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-00000000
 select * from r;
 
 rollback;
+
+-- 5. The plan limit counts groups run at the same time (needs 20270102180000_closed_groups_free_plan_slot.sql)
+begin;
+create temp table r(step text, result text) on commit drop;
+create or replace function pg_temp.as_user(u text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); $$;
+create or replace function pg_temp.open_group(n text) returns text language plpgsql as $$
+begin
+  return 'created ' || (public.create_group_from_form(gen_random_uuid(), n, array['ของใช้ทั่วไป'], '[]'::jsonb, 'public', 3, 0, 9000,
+    '{"type":"physical","category":"ของใช้ทั่วไป","title":"QA item"}'::jsonb,
+    jsonb_build_object('minimumMembers', 2, 'closesAt', (current_date + 7)::text)) is not null)::text;
+exception when others then return sqlerrm;
+end $$;
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000c');
+insert into public.profiles (id, display_name) values ('00000000-0000-0000-0000-00000000000c', 'owner') on conflict (id) do update set display_name = excluded.display_name;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+insert into r select 'free: group 1 (want created)', pg_temp.open_group('one');
+insert into r select 'free: group 2 (want created)', pg_temp.open_group('two');
+insert into r select 'free: group 3 (want group_limit_reached)', pg_temp.open_group('three');
+update public.groups set closed_at = now(), closed_by = owner_id where name = 'one' and owner_id = '00000000-0000-0000-0000-00000000000c';
+insert into r select 'after closing one (want created)', pg_temp.open_group('four');
+insert into r select 'full again (want group_limit_reached)', pg_temp.open_group('five');
+select public.delete_group((select id from public.groups where name = 'two' and owner_id = '00000000-0000-0000-0000-00000000000c'), gen_random_uuid());
+insert into r select 'after deleting one (want created)', pg_temp.open_group('six');
+insert into r select 'full once more (want group_limit_reached)', pg_temp.open_group('seven');
+select * from r;
+
+rollback;

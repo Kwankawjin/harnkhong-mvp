@@ -8608,7 +8608,7 @@ document.addEventListener("submit", async (e) => {
       if (!supabaseConfigured) {
         const plan = effectivePlan(state.subscriptions?.[state.user.id]);
         // Seeded demo groups do not count; only groups this person opened with the form.
-        const open = state.groups.filter((g) => g.openedWithForm && g.ownerId === state.user.id && g.status !== "cancelled").length;
+        const open = state.groups.filter((g) => g.openedWithForm && g.ownerId === state.user.id && g.status !== "cancelled" && !g.closedAt).length;
         if (open >= groupLimit(state.subscriptions?.[state.user.id]))
           throw new Error(plan === "plus" ? t("เปิดกลุ่มได้สูงสุด 5 กลุ่มในแพ็กเกจ Plus") : t("แพ็กเกจ Free เปิดกลุ่มได้ 2 กลุ่ม อัปเกรดเป็น Plus เพื่อเปิดได้ 5 กลุ่ม"));
       }
@@ -9059,7 +9059,7 @@ function authErrorMessage(error) {
   if (message.includes("payment_not_verified")) return t("ยืนยันรับสินค้าได้หลังแอดมินตรวจการชำระของคุณแล้ว");
   if (message.includes("owner_receives_payout")) return t("เจ้าของกลุ่มไม่ต้องโอน ระบบจะโอนเงินจากสมาชิกให้หลังหักค่าคอม 2%");
   if (message.includes("group_limit_reached"))
-    return t("เปิดกลุ่มได้สูงสุดตามแพ็กเกจแล้ว (Free 2 กลุ่ม, Plus 5 กลุ่ม)");
+    return t("คุณดูแลกลุ่มครบตามแพ็กเกจแล้ว (Free 2 กลุ่ม, Plus 5 กลุ่มพร้อมกัน) ปิดหรือลบกลุ่มที่จบแล้วเพื่อเปิดกลุ่มใหม่ได้");
   if (message.includes("already_confirmed")) return t("คุณยืนยันรอบนี้แล้ว");
   if (message.includes("not_in_cycle")) return t("คุณเริ่มจ่ายในรอบถัดไป");
   if (message.includes("stale_cycle")) return t("รอบเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุด");

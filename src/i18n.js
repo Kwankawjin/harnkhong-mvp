@@ -379,7 +379,7 @@ const labels = {
   "บันทึกการชำระแล้ว (โหมดเดโม)": "Payment recorded (demo mode)",
   "เปิดกลุ่มได้สูงสุด 5 กลุ่มในแพ็กเกจ Plus": "Plus allows up to 5 open groups",
   "แพ็กเกจ Free เปิดกลุ่มได้ 2 กลุ่ม อัปเกรดเป็น Plus เพื่อเปิดได้ 5 กลุ่ม": "Free allows 2 open groups. Upgrade to Plus for 5.",
-  "เปิดกลุ่มได้สูงสุดตามแพ็กเกจแล้ว (Free 2 กลุ่ม, Plus 5 กลุ่ม)": "You have reached your plan's group limit (Free 2, Plus 5).",
+  "คุณดูแลกลุ่มครบตามแพ็กเกจแล้ว (Free 2 กลุ่ม, Plus 5 กลุ่มพร้อมกัน) ปิดหรือลบกลุ่มที่จบแล้วเพื่อเปิดกลุ่มใหม่ได้": "You are running as many groups as your plan allows (Free 2, Plus 5 at a time). Close or delete a finished group to open a new one.",
   "คุณยืนยันรอบนี้แล้ว": "You already confirmed this cycle",
   "คุณเริ่มจ่ายในรอบถัดไป": "You start paying next cycle",
   "รอบเปลี่ยนแล้ว กรุณาโหลดข้อมูลล่าสุด": "The cycle changed. Please reload.",
