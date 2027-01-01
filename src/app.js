@@ -2554,15 +2554,17 @@ let slipDraft = null;
 const draftSlip = (id, revision) => slipDraft?.key === `${state.user?.id}:${id}:${revision}` ? slipDraft : null;
 const stepButton = (label, attrs, kind = "primary") => `<button type="button" class="button ${kind} full summary-action-btn" ${attrs}><span>${label}</span></button>`;
 const groupStepBar = (labels, at) => `<ol class="group-steps">${labels.map((label, i) => `<li class="${i + 1 < at ? "is-done" : i + 1 === at ? "is-current" : ""}"${i + 1 === at ? ' aria-current="step"' : ""}><i>${i + 1 < at ? "✓" : i + 1}</i><span>${label}</span></li>`).join("")}</ol>`;
+/** How the item reaches members. App groups made with an old delivery choice still count as digital. */
+const handoverMethod = (g, p = listing(g.listingId)) => p?.productDetails?.type === "digital" || ["แอปพลิเคชันและเว็บไซต์", "สินค้าดิจิทัล"].includes(g.category || p?.category) ? "digital" : (g.details || g).deliveryMethod;
 const groupStepLabels = (g, p) => {
-  const method = (g.details || g).deliveryMethod;
-  const handover = p?.productDetails?.type === "digital" || method === "digital" ? t("ส่งมอบ") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
+  const method = handoverMethod(g, p);
+  const handover = method === "digital" ? t("ส่งมอบ") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
   return [t("เข้าร่วม"), t("แนบสลิป"), handover, t("ได้ของแล้ว")];
 };
 /** QR, slip, confirm. The same account and the same admin review as before. */
 function slipStep(g, id, amount, rejected) {
   const draft = draftSlip(id, g.revision), addr = state.user?.address;
-  const shipTo = (g.details || g).deliveryMethod !== "ship_separately" ? "" : addr?.houseNo
+  const shipTo = handoverMethod(g) !== "ship_separately" ? "" : addr?.houseNo
     ? `<p class="slip-address">${icon("map-pin", 17)}<span>${t("ส่งไปที่")} ${[addr.houseNo, addr.road, addr.subdistrict, addr.district, addr.province, addr.postalCode].filter(Boolean).map(escape).join(" ")}</span></p>`
     : a("/profile", `${icon("map-pin", 17)}<span>${t("เพิ่มที่อยู่จัดส่งก่อน")}</span>`, "slip-address is-missing");
   return `${rejected ? softBox({ tone: "amber", icon: "alert-circle", title: t("ยอดโอนไม่ตรง กรุณาโอนใหม่"), note: rejected.rejection_note ? escape(rejected.rejection_note) : "" }) : ""}<div class="slip-step">
@@ -2576,7 +2578,7 @@ function receiptStep(g, id) {
   if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return receiptPanel({ state: rs, shippedAt, dispute, confirmAction: "confirm-receipt", attrs, shipLabel: "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
   return `${shippedAt
     ? softBox({ title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
-    : softBox({ tone: "green", icon: "check", title: ["pickup", "ship_to_owner"].includes((g.details || g).deliveryMethod) ? t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ") : t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" ${attrs}`, shippedAt ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
+    : softBox({ tone: "green", icon: "check", title: ["pickup", "ship_to_owner"].includes(handoverMethod(g)) ? t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ") : t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" ${attrs}`, shippedAt ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
 }
 /** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
 function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
