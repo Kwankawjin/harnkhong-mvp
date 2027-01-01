@@ -152,6 +152,8 @@ import {
   updateSupabaseGroupDetails,
   setSupabaseGroupPayDay,
   loadSupabaseAnnouncements,
+  autoVerifySlip,
+  loadAdminPayments,
   loadSupabaseNoteReads,
   markSupabaseNotesRead,
   transferSupabaseGroup,
@@ -1355,14 +1357,12 @@ async function verifySlipViaServer(file, expectedAmountSatang) {
   }
   return data;
 }
-/** SlipOK counts a slip as used once it passes, so a retry after a failed upload reuses that result. */
-async function checkSlipOnce(draft, file, amount) {
-  if (draft?.check) return draft.check;
-  const check = await verifySlipViaServer(file, amount);
-  if (draft && check.verified) draft.check = check;
-  return check;
+/** After the slip is stored the server checks it; the browser only shows what was decided. */
+function showSlipResult({ status, reason }) {
+  if (status === "verified") alertMessage(t("สลิปผ่านแล้ว"));
+  else if (status === "rejected") alertError(`${t("สลิปไม่ผ่าน กรุณาแนบใหม่")}: ${t(reason)}`);
+  else alertMessage(t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
 }
-const slipSentMessage = (check) => check.verified ? t("SlipOK ตรวจสลิปผ่านแล้ว รอแอดมินยืนยันเงินเข้า") : t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง");
 function slipFromPanel(panel, { required }) {
   const file = panel?.querySelector("[data-payment-slip-input]")?.files?.[0] || null,
     transferTime = panel?.querySelector("[data-payment-transfer-time]")?.value,
@@ -2570,7 +2570,7 @@ function slipStep(g, id, amount, rejected, cycle = null) {
   const shipTo = handoverMethod(g) !== "ship_separately" ? "" : addr?.houseNo
     ? `<p class="slip-address">${icon("map-pin", 17)}<span>${t("ส่งไปที่")} ${[addr.houseNo, addr.road, addr.subdistrict, addr.district, addr.province, addr.postalCode].filter(Boolean).map(escape).join(" ")}</span></p>`
     : a("/profile", `${icon("map-pin", 17)}<span>${t("เพิ่มที่อยู่จัดส่งก่อน")}</span>`, "slip-address is-missing");
-  return `${rejected ? softBox({ tone: "amber", icon: "alert-circle", title: t("ยอดโอนไม่ตรง กรุณาโอนใหม่"), note: rejected.rejection_note ? escape(rejected.rejection_note) : "" }) : ""}<div class="slip-step">
+  return `${rejected ? softBox({ tone: "amber", icon: "alert-circle", title: t("สลิปไม่ผ่าน กรุณาแนบใหม่"), note: rejected.rejection_note ? escape(t(rejected.rejection_note)) : "" }) : ""}<div class="slip-step">
     <figure class="slip-qr"><figcaption>${t("สแกนจ่าย")} ${money(amount)}</figcaption><div class="bank-payment-qr-frame"><img src="${BANK_PAYMENT_QR_SRC}" alt="${t("QR สำหรับโอนเงินเข้าบัญชี")}"/></div><small>${t("บัญชีกลาง")} <b>${BANK_PAYMENT_RECIPIENT}</b></small></figure>${shipTo}
     ${supabaseConfigured ? `<label class="slip-photo"><img data-slip-preview src="${draft ? escape(draft.url) : "data:,"}" alt="${t("สลิปโอนเงิน")}" ${draft ? "" : "hidden"}/><span>${icon("plus", 20)}<em data-slip-label>${draft ? t("เปลี่ยนสลิป") : t("แนบสลิป")}</em></span><small data-payment-slip-status></small><input type="file" accept="image/jpeg,image/png,image/webp" data-payment-slip-input data-slip-key="${escape(`${state.user.id}:${id}:${round}`)}"/></label>` : ""}
     ${stepButton(t("ยืนยันการโอน"), `data-action="${cycle ? "confirm-cycle-amount" : "confirm-share-amount"}" data-slip-submit data-id="${escape(id)}" ${cycle ? `data-cycle="${cycle.number}"` : `data-revision="${Number(g.revision)}"`} ${supabaseConfigured && !draft ? "disabled" : ""}`)}</div>`;
@@ -3920,7 +3920,7 @@ function notificationFeed() {
     }
     const report = g.paymentReport;
     if (report?.status === "verified" && Number(report.revision) === Number(g.revision))
-      items.push({ id: `slip:${g.id}:r${g.revision}:verified`, kind: "system", title: t("แอดมินยืนยันสลิปแล้ว"), body: `${g.name} · ${money(Number(report.amount_satang) || 0)}`, href: `/groups/${g.id}`, at: report.reported_at });
+      items.push({ id: `slip:${g.id}:r${g.revision}:verified`, kind: "system", title: t("สลิปผ่านแล้ว"), body: `${g.name} · ${money(Number(report.amount_satang) || 0)}`, href: `/groups/${g.id}`, at: report.reported_at });
   }
   // System updates: plan, promo and older stored notices.
   const sub = mySubscription(me);
@@ -3935,6 +3935,16 @@ function notificationFeed() {
       items.push({ id: `plus:ending:${endsAt}`, kind: "system", tone: "soon", title: t("Plus ใกล้หมดอายุ"), body: t("เหลืออีก {days} วัน ต่ออายุได้ที่หน้าแพ็กเกจ", { days: Math.max(0, daysLeft) }), href: "/subscription", at: new Date(now).toISOString() });
     if (sub.status === "expired")
       items.push({ id: `plus:expired:${endsAt}`, kind: "system", title: t("Plus หมดอายุแล้ว"), body: t("บัญชีกลับเป็น Free สมัครใหม่ได้ทุกเมื่อ"), href: "/subscription", at: endsAt });
+  }
+  // Admin: who paid, and how many members of that group have paid so far.
+  for (const pay of state.adminPayments || []) {
+    const waiting = pay.status === "reported", done = pay.paid >= pay.total;
+    items.push({
+      id: `adm:${pay.id}:${pay.status}`, kind: "system", tone: waiting ? "soon" : undefined,
+      title: waiting ? t("มีสลิปรอแอดมินตรวจ") : done ? t("จ่ายครบทุกคนแล้ว เช็กเงินเข้าได้เลย") : t("มีคนโอนเข้ามาแล้ว"),
+      body: `${pay.payer} · ${money(Number(pay.amount_satang))} · ${pay.group_name}${pay.cycle ? ` · ${t("รอบที่ {number}", { number: pay.cycle })}` : ""} · ${t("จ่ายแล้ว {done} / {count} คน", { done: pay.paid, count: pay.total })}`,
+      href: "/admin", at: pay.at,
+    });
   }
   for (const note of state.remoteAnnouncements || []) {
     items.push({ id: `ann:${note.id}`, kind: "system", title: note.title, body: note.body, href: "/notifications?tab=system", at: note.created_at });
@@ -6899,18 +6909,15 @@ document.addEventListener("click", async (e) => {
       if (supabaseConfigured) {
         const originalLabel = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
-        let slipCheck = { verified: false, fallback: true };
+        btn.textContent = t("กำลังส่งสลิป…");
+        let slipCheck = null;
         try {
           const compressedSlip = await compressSlipImage(slip.file);
-          slipCheck = await checkSlipOnce(draft, compressedSlip, cycle.amounts[me]);
-          btn.textContent = t("กำลังส่งสลิป…");
-          const verifiedIso = slipCheck.transTimestamp && !Number.isNaN(new Date(slipCheck.transTimestamp).valueOf())
-            ? new Date(slipCheck.transTimestamp).toISOString()
-            : slip.transferredAt.toISOString();
           if (!cycle.confirmations[me])
             await confirmSupabaseCycle(id, number).catch((err) => { if (!/already_confirmed/.test(err?.message || "")) throw err; });
-          await reportSupabaseCyclePayment(id, number, me, compressedSlip, verifiedIso);
+          await reportSupabaseCyclePayment(id, number, me, compressedSlip, slip.transferredAt.toISOString());
+          btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
+          slipCheck = await autoVerifySlip(id, "cycle", number);
           if (draft) { URL.revokeObjectURL(draft.url); slipDraft = null; }
           if (!(await refreshSupabaseGroups(actionSession))) return;
         } catch (err) {
@@ -6920,7 +6927,7 @@ document.addEventListener("click", async (e) => {
         }
         btn.closest("dialog")?.close();
         render();
-        alertMessage(slipSentMessage(slipCheck));
+        showSlipResult(slipCheck);
         return;
       } else {
         let next = cycle.confirmations[me] ? current : confirmCycle(current, me, number);
@@ -7173,18 +7180,16 @@ document.addEventListener("click", async (e) => {
       // Check the slip before approving, so a bad file never leaves a half-done report.
       const draft = draftSlip(id, revision);
       const slip = draft ? { file: draft.file, transferredAt: new Date() } : slipFromPanel(btn.closest(".checkout-pay-panel"), { required: supabaseConfigured });
-      let slipCheck = { verified: false };
+      let slipCheck = null;
       if (supabaseConfigured) {
         const originalLabel = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
+        btn.textContent = t("กำลังส่งสลิป…");
         try {
-          slipCheck = await checkSlipOnce(draft, await compressSlipImage(slip.file), shares(current)[state.user.id]);
-          btn.textContent = t("กำลังส่งสลิป…");
-          const paidAt = new Date(slipCheck.transTimestamp || "");
-          if (!Number.isNaN(paidAt.valueOf())) slip.transferredAt = paidAt;
           if (current.approvals[state.user.id] !== revision) await approveSupabaseGroup(id, revision);
           await reportGroupSlip(id, revision, slip.file, slip.transferredAt);
+          btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
+          slipCheck = await autoVerifySlip(id, "group", revision);
         } catch (error) {
           btn.disabled = false;
           btn.innerHTML = originalLabel;
@@ -7207,7 +7212,8 @@ document.addEventListener("click", async (e) => {
       }
       btn.closest("dialog")?.close();
       render();
-      alertMessage(supabaseConfigured ? slipSentMessage(slipCheck) : t("ยืนยันยอดส่วนแบ่งแล้ว"));
+      if (slipCheck) showSlipResult(slipCheck);
+      else alertMessage(t("ยืนยันยอดส่วนแบ่งแล้ว"));
     } else if (action === "copy-link") {
       const current = group(id);
       if (!current) throw new Error(t("ไม่พบกลุ่ม"));
@@ -8805,6 +8811,7 @@ async function fetchSupabaseState(authUser) {
     [snapshot.announcements, snapshot.noteReads] = authUser
       ? await Promise.all([loadSupabaseAnnouncements().catch(() => []), loadSupabaseNoteReads().catch(() => [])])
       : [[], []];
+    snapshot.adminPayments = authUser?.app_metadata?.role === "admin" ? await loadAdminPayments().catch(() => []) : [];
   } catch (error) {
     const loadError = new Error(error?.message || t("โหลดข้อมูลกลุ่มไม่สำเร็จ"), {
       cause: error,
@@ -8882,6 +8889,7 @@ if (supabaseConfigured) {
         remoteSubscription: result.snapshot.subscription || null,
         remotePayoutAccount: result.snapshot.payoutAccount || null,
         remoteAnnouncements: result.snapshot.announcements || [],
+        adminPayments: result.snapshot.adminPayments || [],
         remoteNoteReads: result.snapshot.noteReads || [],
         remoteGroupShowcase: result.snapshot.showcase || null,
       };

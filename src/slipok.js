@@ -119,6 +119,7 @@ export async function verifySlipWithSlipOK({
       sendingBank: data.sendingBank || null,
       receivingBank: data.receivingBank || null,
       receiverName: data.receiver?.displayName || data.receiver?.name || null,
+      receiverNames: [data.receiver?.displayName, data.receiver?.name].filter(Boolean),
     };
   }
 

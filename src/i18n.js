@@ -2,7 +2,16 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
-  "SlipOK ตรวจสลิปผ่านแล้ว รอแอดมินยืนยันเงินเข้า": "SlipOK passed the slip. Waiting for an admin to confirm the money arrived",
+  "มีสลิปรอแอดมินตรวจ": "A slip needs an admin check",
+  "จ่ายครบทุกคนแล้ว เช็กเงินเข้าได้เลย": "Everyone has paid. Check that the money arrived",
+  "มีคนโอนเข้ามาแล้ว": "Someone has paid",
+  "จ่ายแล้ว {done} / {count} คน": "Paid: {done} / {count}",
+  "รูปสลิปไม่ถูกต้อง": "The slip image is not valid",
+  "รูปนี้ไม่มี QR ของสลิป": "This image has no slip QR code",
+  "QR ในรูปไม่ใช่สลิปโอนเงิน": "The QR code is not from a transfer slip",
+  "ไม่พบรายการโอนนี้ในระบบธนาคาร": "The bank has no record of this transfer",
+  "ยอดในสลิปไม่ตรงกับยอดที่ต้องโอน": "The slip amount does not match the amount due",
+  "บัญชีปลายทางไม่ใช่บัญชีกลาง": "The money was not sent to the central account",
   "ยืนยันยอดเพื่อเริ่มรอบนี้": "Confirm the total to start this cycle",
   "ยืนยันยอดรอบนี้": "Confirm this cycle",
   "รอบนี้ยังไม่มีสมาชิกต้องโอน": "No member needs to pay this cycle",

@@ -375,6 +375,18 @@ export async function reportSupabaseCyclePayment(groupId, cycleNumber, userId, f
   return data;
 }
 
+/** Ask the server to check my reported slip: "verified", "rejected" (with a reason) or "review" (an admin looks). */
+export async function autoVerifySlip(groupId, kind, round) {
+  const { data, error } = await supabase.functions.invoke("auto-verify-slip", { body: { groupId, kind, round } });
+  if (error || !data?.status) return { status: "review", reason: "" };
+  return data;
+}
+/** Admin only: payments of the last 14 days for the bell. */
+export async function loadAdminPayments() {
+  const { data, error } = await supabase.rpc("admin_recent_payments");
+  return error ? [] : data || [];
+}
+
 // ---------------------------------------------------------------- Plus subscription
 export async function loadSupabaseSubscription() {
   const { data, error } = await supabase.rpc("my_subscription");
