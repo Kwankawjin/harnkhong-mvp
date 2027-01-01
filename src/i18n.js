@@ -2,6 +2,7 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
+  "SlipOK ตรวจสลิปผ่านแล้ว รอแอดมินยืนยันเงินเข้า": "SlipOK passed the slip. Waiting for an admin to confirm the money arrived",
   "ยืนยันยอดเพื่อเริ่มรอบนี้": "Confirm the total to start this cycle",
   "ยืนยันยอดรอบนี้": "Confirm this cycle",
   "รอบนี้ยังไม่มีสมาชิกต้องโอน": "No member needs to pay this cycle",

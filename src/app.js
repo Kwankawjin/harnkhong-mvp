@@ -1355,6 +1355,14 @@ async function verifySlipViaServer(file, expectedAmountSatang) {
   }
   return data;
 }
+/** SlipOK counts a slip as used once it passes, so a retry after a failed upload reuses that result. */
+async function checkSlipOnce(draft, file, amount) {
+  if (draft?.check) return draft.check;
+  const check = await verifySlipViaServer(file, amount);
+  if (draft && check.verified) draft.check = check;
+  return check;
+}
+const slipSentMessage = (check) => check.verified ? t("SlipOK ตรวจสลิปผ่านแล้ว รอแอดมินยืนยันเงินเข้า") : t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง");
 function slipFromPanel(panel, { required }) {
   const file = panel?.querySelector("[data-payment-slip-input]")?.files?.[0] || null,
     transferTime = panel?.querySelector("[data-payment-transfer-time]")?.value,
@@ -6895,7 +6903,7 @@ document.addEventListener("click", async (e) => {
         let slipCheck = { verified: false, fallback: true };
         try {
           const compressedSlip = await compressSlipImage(slip.file);
-          slipCheck = await verifySlipViaServer(compressedSlip, cycle.amounts[me]);
+          slipCheck = await checkSlipOnce(draft, compressedSlip, cycle.amounts[me]);
           btn.textContent = t("กำลังส่งสลิป…");
           const verifiedIso = slipCheck.transTimestamp && !Number.isNaN(new Date(slipCheck.transTimestamp).valueOf())
             ? new Date(slipCheck.transTimestamp).toISOString()
@@ -6912,7 +6920,7 @@ document.addEventListener("click", async (e) => {
         }
         btn.closest("dialog")?.close();
         render();
-        alertMessage(slipCheck.verified ? t("ตรวจสลิปผ่านอัตโนมัติแล้ว! บันทึกการชำระเรียบร้อย") : t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
+        alertMessage(slipSentMessage(slipCheck));
         return;
       } else {
         let next = cycle.confirmations[me] ? current : confirmCycle(current, me, number);
@@ -7165,11 +7173,16 @@ document.addEventListener("click", async (e) => {
       // Check the slip before approving, so a bad file never leaves a half-done report.
       const draft = draftSlip(id, revision);
       const slip = draft ? { file: draft.file, transferredAt: new Date() } : slipFromPanel(btn.closest(".checkout-pay-panel"), { required: supabaseConfigured });
+      let slipCheck = { verified: false };
       if (supabaseConfigured) {
         const originalLabel = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = t("กำลังส่งสลิป…");
+        btn.textContent = t("กำลังตรวจสลิปอัตโนมัติ…");
         try {
+          slipCheck = await checkSlipOnce(draft, await compressSlipImage(slip.file), shares(current)[state.user.id]);
+          btn.textContent = t("กำลังส่งสลิป…");
+          const paidAt = new Date(slipCheck.transTimestamp || "");
+          if (!Number.isNaN(paidAt.valueOf())) slip.transferredAt = paidAt;
           if (current.approvals[state.user.id] !== revision) await approveSupabaseGroup(id, revision);
           await reportGroupSlip(id, revision, slip.file, slip.transferredAt);
         } catch (error) {
@@ -7194,7 +7207,7 @@ document.addEventListener("click", async (e) => {
       }
       btn.closest("dialog")?.close();
       render();
-      alertMessage(supabaseConfigured ? t("ส่งสลิปแล้ว แอดมินจะตรวจสอบยอดเงินจริง") : t("ยืนยันยอดส่วนแบ่งแล้ว"));
+      alertMessage(supabaseConfigured ? slipSentMessage(slipCheck) : t("ยืนยันยอดส่วนแบ่งแล้ว"));
     } else if (action === "copy-link") {
       const current = group(id);
       if (!current) throw new Error(t("ไม่พบกลุ่ม"));
