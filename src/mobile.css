@@ -605,3 +605,30 @@
     text-wrap: balance;
   }
 }
+
+/* Group page without the side column: the "your amount" / payment card sits above the members. */
+@media (max-width: 959px) {
+  .group-page.is-room .group-detail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 18px;
+  }
+  .group-page.is-room .group-detail-main {
+    display: contents;
+  }
+  .group-page.is-room .group-detail-main > * {
+    order: 2;
+    min-width: 0;
+    margin-bottom: 0;
+  }
+  .group-page.is-room .group-detail-main > .group-identity-card {
+    order: 0;
+  }
+  .group-page.is-room .group-detail-aside {
+    order: 1;
+  }
+  .group-page.is-room .group-detail-aside > :last-child {
+    margin-bottom: 0;
+  }
+}

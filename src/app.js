@@ -2878,7 +2878,7 @@ function memberSlipBadge(g, memberId, cycle, inCycle) {
 }
 function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategories, status, full, remaining, isMember, isOwner, locked, costs, sum, seatMode, monthly, summaryCard, paymentSection, paymentStatusCard, alloc, me, adminApproved }) {
   const monthlyCycle = monthly ? currentCycle(g) : null;
-  return `<div class="group-page">
+  return `<div class="group-page is-room">
     <nav class="breadcrumb product-breadcrumb" aria-label="${t("เส้นทางนำทาง")}">
       ${a("/explore", t("สำรวจ"))}<span aria-hidden="true">/</span>
       <span aria-current="page">${escape(g.name)}</span>
