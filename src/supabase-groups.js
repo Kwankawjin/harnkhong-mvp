@@ -23,6 +23,14 @@ function selectGroups(client, withReceipts, withClosing = true) {
     .order("joined_at", { referencedTable: "members" })
     .order("id", { referencedTable: "events" });
 }
+/** Signed parcel photo links, kept for 50 minutes so a background refresh does not reload the picture. */
+const parcelPhotoUrls = new Map();
+async function signParcelPhotos(client, paths) {
+  const missing = paths.filter((path) => !(parcelPhotoUrls.get(path)?.until > Date.now()));
+  if (!missing.length) return;
+  const { data } = await client.storage.from("parcel-photos").createSignedUrls(missing, 3600);
+  for (const row of data || []) if (row.signedUrl) parcelPhotoUrls.set(row.path, { url: row.signedUrl, until: Date.now() + 50 * 60_000 });
+}
 export async function loadSupabaseGroups(client = supabase) {
   const [groupResult, productResult, shopResult] = await Promise.all([
       // Embed related rows so totals and membership come from one database snapshot.
@@ -67,6 +75,8 @@ export async function loadSupabaseGroups(client = supabase) {
   // Shipping and problem reports (migration 20261120210000). Keys: "one" or the cycle number.
   const shipments = new Map();
   const disputes = new Map();
+  const slips = new Map(); // groups I own: whose slip passed
+  const parcels = new Map();
   const hidden = new Set();
   if (memberIds.length && client.auth?.getSession) {
     const { data: sessionData, error: sessionError } =
@@ -113,6 +123,25 @@ export async function loadSupabaseGroups(client = supabase) {
         }
       } catch {
         /* tables arrive with migration 20261120210000 */
+      }
+      try {
+        const [slipResult, parcelResult] = await Promise.all([
+          client.rpc("my_group_slips"),
+          client.from("group_parcels").select("group_id,cycle_number,user_id,carrier,tracking,photo_path,sent_at"),
+        ]);
+        for (const row of slipResult?.error ? [] : slipResult?.data || []) {
+          if (!slips.has(row.group_id)) slips.set(row.group_id, {});
+          slips.get(row.group_id)[row.user_id] = row.status;
+        }
+        const parcelRows = parcelResult?.error ? [] : parcelResult?.data || [];
+        await signParcelPhotos(client, parcelRows.map((row) => row.photo_path));
+        for (const row of parcelRows) {
+          if (!parcels.has(row.group_id)) parcels.set(row.group_id, {});
+          const rounds = parcels.get(row.group_id);
+          (rounds[row.cycle_number ?? "one"] ??= {})[row.user_id] = { carrier: row.carrier, tracking: row.tracking, at: row.sent_at, photo: parcelPhotoUrls.get(row.photo_path)?.url || "" };
+        }
+      } catch {
+        /* arrive with migration 20270102120000 */
       }
       try {
         const hiddenResult = await client.from("group_hidden").select("group_id").eq("user_id", userId);
@@ -165,6 +194,8 @@ export async function loadSupabaseGroups(client = supabase) {
       cycleHistory: cycleHistory.get(bundle.group.id) || [],
       shipments: shipments.get(bundle.group.id) || {},
       disputes: disputes.get(bundle.group.id) || [],
+      memberSlips: slips.get(bundle.group.id) || {},
+      parcels: parcels.get(bundle.group.id) || {},
       hiddenForMe: hidden.has(bundle.group.id),
     })),
     names,
@@ -435,9 +466,24 @@ export async function markSupabaseShipped(groupId, cycleNumber = null, note = ""
   if (error) throw error;
   return data;
 }
+/** Owner: one member's parcel, with its photo and tracking number. The last one marks the group as shipped. */
+export async function sendSupabaseParcel(groupId, cycleNumber, memberId, { carrier, tracking, file }, ownerId) {
+  const ext = slipExtension(file);
+  if (!ext) throw Object.assign(new Error("invalid slip"), { code: "invalidSlip" });
+  const path = await uploadSlip("parcel-photos", `${ownerId}/${groupId}/${crypto.randomUUID()}.${ext}`, file);
+  const { data, error } = await supabase.rpc("send_group_parcel", { p_group: groupId, p_cycle_number: cycleNumber, p_member: memberId, p_carrier: carrier, p_tracking: tracking, p_photo_path: path });
+  if (error) throw error;
+  return data;
+}
 /** Member: something is wrong with the order. Freezes the payout until an admin settles it. */
-export async function reportSupabaseProblem(groupId, cycleNumber, reason) {
-  const { data, error } = await supabase.rpc("report_group_problem", { p_group: groupId, p_cycle_number: cycleNumber, p_reason: reason });
+export async function reportSupabaseProblem(groupId, cycleNumber, reason, photo = null, userId = null) {
+  let path = null;
+  if (photo) {
+    const ext = slipExtension(photo);
+    if (!ext) throw Object.assign(new Error("invalid slip"), { code: "invalidSlip" });
+    path = await uploadSlip("problem-photos", `${userId}/${groupId}/${crypto.randomUUID()}.${ext}`, photo);
+  }
+  const { data, error } = await supabase.rpc("report_group_problem", { p_group: groupId, p_cycle_number: cycleNumber, p_reason: reason, p_photo_path: path });
   if (error) throw error;
   return data;
 }

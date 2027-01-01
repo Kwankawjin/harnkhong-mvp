@@ -171,6 +171,7 @@ import {
   loadSupabasePayoutAccount,
   saveSupabasePayoutQr,
   markSupabaseShipped,
+  sendSupabaseParcel,
   closeSupabaseGroup,
   hideSupabaseGroup,
   endSupabaseGroupAfterCycle,
@@ -2295,8 +2296,8 @@ function joinEstimate(g, units = 1) {
   return Math.ceil(totalCost(g.costs, count) / count);
 }
 const cycleStatusLabel = {
-  awaiting_confirmation: "รอยืนยันยอดรอบนี้",
-  confirmed: "ยืนยันครบแล้ว รอชำระ",
+  awaiting_confirmation: "รอสมาชิกโอนรอบนี้",
+  confirmed: "รอสลิปผ่านครบ",
   paid: "ชำระครบแล้ว",
   closed: "ปิดรอบแล้ว",
 };
@@ -2323,11 +2324,10 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate, p 
     const rows = [[t("สมาชิกโอนรวม"), money(payout.gross)], [myFeeWaiverUntil() ? t("ค่าคอม 2% (ยกเว้นด้วยโค้ดพิเศษ)") : t("ค่าคอมแพลตฟอร์ม 2%"), `−${money(payout.commission)}`], [t("ส่วนของคุณเอง (ไม่ต้องโอน)"), money(cycle.amounts[me])]];
     body = `<details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map(([name, value]) => `<div><dt><span>${name}</span></dt><dd>${value}</dd></div>`).join("")}</dl></details>${payoutAccountReminder()}`;
     if (!open) body += "";
-    else if (inCycle && !cycle.confirmations[me]) body += softBox({ title: t("ยืนยันยอดเพื่อเริ่มรอบนี้"), note: t("คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดรอบนี้"), `data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"`);
+    else if (!supabaseConfigured && inCycle && !cycle.confirmations[me]) body += softBox({ title: t("ยืนยันยอดเพื่อเริ่มรอบนี้"), note: t("คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดรอบนี้"), `data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"`);
     else if (!payers.length) body += softBox({ title: t("รอบนี้ยังไม่มีสมาชิกต้องโอน"), note: t("คนที่เข้าใหม่เริ่มจ่ายรอบหน้า") });
     else {
-      if (!shippedAt) body += softBox({ title: t("สลิปผ่านแล้ว {done} / {count} คน", { done: paid.length, count: payers.length }), note: paid.length ? t("ส่งแล้วกดปุ่มด้านล่าง") : t("รอสลิปผ่านก่อนส่งมอบ") });
-      if (supabaseConfigured) body += ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g, cycle.number), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}" data-cycle="${cycle.number}"`, canShip: paid.length > 0 });
+      body += ownerDelivery(g, id, { cycle, payers, paid, shippedAt });
     }
     body += payoutsReceivedList(g);
   } else if (isOwner) {
@@ -2342,7 +2342,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate, p 
     amount = cycle.amounts[me];
     at = 2;
     if (payment === "verified") {
-      at = receiptDone(receiptState({ received: Boolean(cycle.receipts?.[me]), shippedAt, dispute: myDispute(g, cycle.number) })) ? 5 : shippedAt ? 4 : 3;
+      at = receiptDone(receiptState({ received: Boolean(cycle.receipts?.[me]), shippedAt, dispute: myDispute(g, cycle.number) })) ? 5 : shippedAt || g.parcels?.[cycle.number]?.[me] ? 4 : 3;
       body = receiptStep(g, id, cycle);
     } else if (payment === "reported") body = softBox({ icon: "clock", title: t("กำลังตรวจสลิป"), note: t("แอดมินตรวจแล้วจะแจ้งเตือนคุณ") });
     else if (open) body = (payment === "rejected" ? "" : dueNotice(g)) + slipStep(g, id, amount, payment === "rejected" ? { rejection_note: cycle.rejections?.[me] } : null, cycle);
@@ -2518,7 +2518,7 @@ function groupPage(id) {
   const status = monthly
     ? !cycle
       ? t("รวบรวมสมาชิก ยังไม่เริ่มรอบแรก")
-      : t(cycleStatusLabel[cycle.status] || "รอยืนยันยอดรอบนี้")
+      : t(cycleStatusLabel[cycle.status] || "รอสมาชิกโอนรอบนี้")
     : locked
     ? t("ปิดรับสมาชิก")
     : !full
@@ -2589,11 +2589,12 @@ function receiptStep(g, id, cycle = null) {
   const key = cycle ? cycle.number : "one", confirmAction = cycle ? "confirm-cycle-receipt" : "confirm-receipt", method = handoverMethod(g);
   const shippedAt = groupShipment(g, key), dispute = myDispute(g, key), attrs = `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`;
   const rs = receiptState({ received: cycle ? Boolean(cycle.receipts?.[state.user?.id]) : g.myReceipt, shippedAt, dispute });
-  if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, shipLabel: cycle ? "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" : "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
+  const parcel = g.parcels?.[key]?.[state.user?.id], myParcel = parcelCard(parcel);
+  if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return myParcel + receiptPanel({ state: rs, shippedAt, dispute, confirmAction, attrs, shipLabel: cycle ? "ผู้จัดกลุ่มแจ้งส่งมอบรอบนี้แล้ว" : "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
   const waiting = method === "digital" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งมอบ") : method === "ship_separately" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ") : t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ");
   return `${shippedAt
     ? softBox({ title: method === "digital" ? t("หัวกลุ่มแจ้งส่งมอบแล้ว") : t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
-    : softBox({ tone: "green", icon: "check", title: waiting, note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${stepButton(t("ได้ของแล้ว"), `data-action="${confirmAction}" ${attrs}`, shippedAt ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
+    : softBox(parcel ? { title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") } : { tone: "green", icon: "check", title: waiting, note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${myParcel}${stepButton(t("ได้ของแล้ว"), `data-action="${confirmAction}" ${attrs}`, shippedAt || parcel ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
 }
 /** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
 function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
@@ -2603,7 +2604,7 @@ function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining,
   if (!isMember) body = !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : softBox({ title: t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") });
   else if (report?.status === "verified") {
     const received = seatMode && !isOwner && receiptDone(receiptState({ received: g.myReceipt, shippedAt: groupShipment(g), dispute: myDispute(g) }));
-    at = received ? 5 : groupShipment(g) ? 4 : 3;
+    at = received ? 5 : groupShipment(g) || g.parcels?.one?.[me] ? 4 : 3;
     body = seatMode && !isOwner ? receiptStep(g, id) : softBox({ tone: "green", icon: "check", title: t("สลิปผ่านแล้ว") });
   } else if (report?.status === "reported") {
     at = 2;
@@ -2614,19 +2615,65 @@ function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining,
   else if (amount > 0) { at = 2; body = dueNotice(g) + slipStep(g, id, amount, rejected); }
   return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${isMember ? t("ยอดของคุณ") : t("ยอดต่อคน")}</small><strong>${money(amount)}</strong>${unitMode(g) && isMember ? `<p>${unitsLabel(g, me)}</p>` : ""}<div class="summary-actions">${body}${actions}</div></div>`;
 }
-/** Owner of a seat-priced group: wait for members, confirm the totals, ship, get paid. */
+/** The parcel being filled in, kept here because a background refresh redraws the page. */
+let parcelDraft = {};
+const CARRIERS = ["ไปรษณีย์ไทย", "Flash Express", "J&T Express", "KEX Express", "SPX Express", "ขนส่งอื่น"];
+const parcelKey = (id, round, memberId) => `${state.user?.id}:${id}:${round}:${memberId}`;
+function parcelForm(id, round, memberId) {
+  const key = parcelKey(id, round, memberId), draft = parcelDraft.key === key ? parcelDraft : {};
+  return `<div class="slip-step parcel-form" data-parcel-form data-key="${escape(key)}"><b>${t("ส่งให้ {name}", { name: escape(name(memberId)) })}</b>
+    <label class="slip-photo"><img data-parcel-preview src="${draft.url ? escape(draft.url) : "data:,"}" alt="${t("รูปกล่องพัสดุ")}" ${draft.url ? "" : "hidden"}/><span>${icon("package", 20)}<em data-parcel-label>${draft.url ? t("เปลี่ยนรูปกล่องพัสดุ") : t("แนบรูปกล่องพัสดุ")}</em></span><small>${t("ปิดชื่อ ที่อยู่ และเบอร์โทรบนกล่องก่อนถ่าย")}</small><input type="file" accept="image/jpeg,image/png,image/webp" data-parcel-photo/></label>
+    <label>${t("ขนส่ง")}<select name="carrier">${CARRIERS.map((carrier) => `<option value="${escape(carrier)}" ${draft.carrier === carrier ? "selected" : ""}>${escape(t(carrier))}</option>`).join("")}</select></label>
+    <label>${t("เลขพัสดุ")}<input name="tracking" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${escape(draft.tracking || "")}"/></label>
+    ${stepButton(t("แจ้งว่าส่งของแล้ว"), `data-action="send-parcel" data-id="${escape(id)}" data-round="${escape(String(round))}" data-member="${escape(memberId)}"`)}</div>`;
+}
+function parcelCard(parcel, title = "") {
+  return parcel ? `<div class="parcel">${title ? `<b>${title}</b>` : ""}${parcel.photo ? `<img src="${escape(parcel.photo)}" alt="${t("รูปกล่องพัสดุ")}"/>` : ""}<dl><div><dt>${t("ขนส่ง")}</dt><dd>${escape(t(parcel.carrier))}</dd></div><div><dt>${t("เลขพัสดุ")}</dt><dd>${escape(parcel.tracking)}</dd></div></dl></div>` : "";
+}
+function keepParcelDraft(form) {
+  if (parcelDraft.key !== form.dataset.key) parcelDraft = { key: form.dataset.key };
+  parcelDraft.carrier = form.querySelector('[name="carrier"]').value;
+  parcelDraft.tracking = form.querySelector('[name="tracking"]').value;
+}
+document.addEventListener("input", (event) => {
+  const form = event.target.closest?.("[data-parcel-form]");
+  if (form) keepParcelDraft(form);
+});
+/** Owner's shipping step: how many slips passed, then a parcel per member, or one button when nothing is posted. */
+function ownerDelivery(g, id, { cycle = null, payers, paid, shippedAt }) {
+  const round = cycle ? cycle.number : "one", posted = handoverMethod(g) === "ship_separately", sent = g.parcels?.[round] || {};
+  const next = posted && !shippedAt ? paid.find((memberId) => !sent[memberId]) : null;
+  const note = !paid.length ? t("รอสลิปผ่านก่อนส่งมอบ") : !posted ? t("ส่งแล้วกดปุ่มด้านล่าง") : next ? t("แนบรูปกล่องและเลขพัสดุของแต่ละคน") : t("รอสลิปของคนที่เหลือ");
+  const done = payers.length > 0 && paid.length === payers.length;
+  return (shippedAt ? "" : softBox({ ...(done ? { tone: "green", icon: "check" } : {}), title: t("สลิปผ่านแล้ว {done} / {count} คน", { done: paid.length, count: payers.length }), note }))
+    + (next ? parcelForm(id, round, next) : "")
+    + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g, round), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"${cycle ? ` data-cycle="${cycle.number}"` : ""}`, canShip: !posted && paid.length > 0 })
+    + Object.entries(sent).map(([memberId, parcel]) => parcelCard(parcel, t("ส่งให้ {name}", { name: escape(name(memberId)) }))).join("");
+}
+/** Owner of a seat-priced group: wait for members and their slips, ship, get paid. */
 function ownerStepsCard(g, p, id, { full, locked, remaining, approved, net, rows, actions }) {
   const shippedAt = groupShipment(g), paidOut = (g.payoutsReceived || []).length > 0;
-  const at = paidOut ? 5 : shippedAt ? 4 : full ? 2 : 1; // owners cannot see slip results, so step 2 stays current until they ship
+  const payers = g.members.filter((memberId) => memberId !== g.ownerId), paid = payers.filter((memberId) => g.memberSlips?.[memberId] === "verified");
+  const at = paidOut ? 5 : shippedAt ? 4 : !full ? 1 : payers.length && paid.length === payers.length ? 3 : 2;
   const body = !full && !g.closedAt && !locked
     ? softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: t("ครบแล้วสมาชิกจะโอนและแนบสลิป") })
-    : full && !approved && !locked && !g.closedAt
+    : !supabaseConfigured && full && !approved && !locked && !g.closedAt
       ? softBox({ title: t("สมาชิกครบแล้ว"), note: t("ยืนยันยอดเพื่อเริ่มกลุ่ม คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดกลุ่ม"), `data-action="approve-owner" data-id="${escape(id)}" data-revision="${g.revision}"`)
       : "";
-  const ship = supabaseConfigured && full && approved && !g.closedAt ? (shippedAt ? "" : softBox({ title: t("รอสลิปผ่านก่อนส่งของ"), note: t("ส่งแล้วกดปุ่มด้านล่าง") })) + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"` }) : "";
+  const ship = supabaseConfigured && full && !g.closedAt ? ownerDelivery(g, id, { payers, paid, shippedAt }) : "";
   const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut)) ? closeGroupBox(g) : "";
   const account = myPayoutAccount() ? "" : a("/profile#payout-account", `<span class="payout-warn-icon">${icon("alert-circle", 26)}</span><span><b>${t("ยังไม่มีบัญชีรับเงิน")}</b><small>${t("เพิ่มบัญชีเพื่อรับโอนเงินจากกลุ่ม")}</small></span>${icon("chevron", 20)}`, "payout-warning");
   return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong><details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details><div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
+}
+/** Slip state in the member list. One-time slips are private: the owner sees all, a member only their own. */
+function memberSlipBadge(g, memberId, cycle, inCycle) {
+  const mine = memberId === state.user?.id, seesAll = cycle || g.ownerId === state.user?.id;
+  if (memberId === g.ownerId || (!seesAll && !mine) || (!cycle && (g.billing === "monthly" || !groupFull(g)))) return `<span></span>`;
+  if (cycle && !inCycle) return `<span class="member-approval">${t("เริ่มจ่ายรอบหน้า")}</span>`;
+  const report = g.paymentReport && Number(g.paymentReport.revision) === Number(g.revision) ? g.paymentReport.status : null;
+  const status = cycle ? cycle.payments?.[memberId] : seesAll ? g.memberSlips?.[memberId] : report;
+  const label = { verified: t("สลิปผ่านแล้ว"), reported: t("กำลังตรวจสลิป"), rejected: t("สลิปไม่ผ่าน") }[status] || t("รอแนบสลิป");
+  return `<span class="member-approval ${status === "verified" ? "approved" : ""}">${label}</span>`;
 }
 function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategories, status, full, remaining, isMember, isOwner, locked, costs, sum, seatMode, monthly, summaryCard, paymentSection, paymentStatusCard, alloc, me, adminApproved }) {
   const monthlyCycle = monthly ? currentCycle(g) : null;
@@ -2650,7 +2697,7 @@ function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategorie
         <section class="members-card group-members-card" aria-labelledby="members-heading">
           <div class="group-section-head"><div><h2 id="members-heading">${unitMode(g) ? t("จองแล้ว {count} / {capacity} ส่วน", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</h2><p>${status}</p></div><strong>${remaining ? unitMode(g) ? t("เหลือ {count} ส่วน", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : unitMode(g) ? t("จองครบทุกส่วนแล้ว") : t("สมาชิกครบแล้ว")}</strong></div>
           <div class="progress" role="progressbar" aria-label="${t("ความคืบหน้า")}" aria-valuemin="0" aria-valuemax="${g.capacity}" aria-valuenow="${takenUnits(g)}"><span style="width:${(takenUnits(g) / g.capacity) * 100}%"></span></div>
-          <div class="group-member-list">${g.members.map((memberId) => { const memberName = name(memberId); const memberProfile = state.profiles?.[memberId] || {}; const memberAvatar = profileAvatarMarkup({ name: memberName, avatar: memberProfile.avatar || memberProfile.avatar_url || "" }); const profileHref = `/profile/member/${encodeURIComponent(memberId)}?group=${encodeURIComponent(id)}`; const memberApproved = monthlyCycle ? Boolean(monthlyCycle.confirmations[memberId]) : g.approvals[memberId] === g.revision; const inThisCycle = !monthlyCycle || monthlyCycle.members.includes(memberId); return `<div class="group-member-row">${a(profileHref, `<span class="avatar small">${memberAvatar}</span><span class="group-member-name"><strong>${escape(memberName)}</strong>${memberId === g.ownerId && !memberName.includes("หัวหน้ากลุ่ม") ? `<small>${t("หัวหน้ากลุ่ม")}${unitMode(g) && !unitsOf(g, memberId) ? ` · ${t("ขายอย่างเดียว")}` : ""}</small>` : ""}${unitMode(g) && unitsOf(g, memberId) ? `<small class="member-units">${unitsLabel(g, memberId)}</small>` : ""}</span>`, "group-member-person")}<span class="member-approval ${memberApproved && (adminApproved || monthlyCycle) ? "approved" : ""}">${monthlyCycle ? !inThisCycle ? t("เริ่มจ่ายรอบหน้า") : memberApproved ? t("ยืนยันรอบนี้แล้ว") : t("รอยืนยันรอบนี้") : memberApproved ? adminApproved ? t("ยืนยันยอดกลุ่มแล้ว") : t("สมาชิกยืนยันแล้ว") : t("รอยืนยันยอด")}</span><b>${monthlyCycle ? inThisCycle ? money(monthlyCycle.amounts[memberId]) : "–" : money(alloc[memberId])}</b>${isOwner && !locked && memberId !== me ? `<button class="button danger-soft" data-action="kick-member" data-id="${id}" data-member="${memberId}">${t("เตะออก")}</button>` : ""}</div>`; }).join("")}
+          <div class="group-member-list">${g.members.map((memberId) => { const memberName = name(memberId); const memberProfile = state.profiles?.[memberId] || {}; const memberAvatar = profileAvatarMarkup({ name: memberName, avatar: memberProfile.avatar || memberProfile.avatar_url || "" }); const profileHref = `/profile/member/${encodeURIComponent(memberId)}?group=${encodeURIComponent(id)}`; const memberApproved = monthlyCycle ? Boolean(monthlyCycle.confirmations[memberId]) : g.approvals[memberId] === g.revision; const inThisCycle = !monthlyCycle || monthlyCycle.members.includes(memberId); return `<div class="group-member-row">${a(profileHref, `<span class="avatar small">${memberAvatar}</span><span class="group-member-name"><strong>${escape(memberName)}</strong>${memberId === g.ownerId && !memberName.includes("หัวหน้ากลุ่ม") ? `<small>${t("หัวหน้ากลุ่ม")}${unitMode(g) && !unitsOf(g, memberId) ? ` · ${t("ขายอย่างเดียว")}` : ""}</small>` : ""}${unitMode(g) && unitsOf(g, memberId) ? `<small class="member-units">${unitsLabel(g, memberId)}</small>` : ""}</span>`, "group-member-person")}${supabaseConfigured ? memberSlipBadge(g, memberId, monthlyCycle, inThisCycle) : `<span class="member-approval ${memberApproved && (adminApproved || monthlyCycle) ? "approved" : ""}">${monthlyCycle ? !inThisCycle ? t("เริ่มจ่ายรอบหน้า") : memberApproved ? t("ยืนยันรอบนี้แล้ว") : t("รอยืนยันรอบนี้") : memberApproved ? adminApproved ? t("ยืนยันยอดกลุ่มแล้ว") : t("สมาชิกยืนยันแล้ว") : t("รอยืนยันยอด")}</span>`}<b>${monthlyCycle ? inThisCycle ? money(monthlyCycle.amounts[memberId]) : "–" : money(alloc[memberId])}</b>${isOwner && !locked && memberId !== me ? `<button class="button danger-soft" data-action="kick-member" data-id="${id}" data-member="${memberId}">${t("เตะออก")}</button>` : ""}</div>`; }).join("")}
             ${remaining ? `<div class="group-open-row"><span class="avatar small">${icon("plus", 18)}</span><div><strong>${unitMode(g) ? t("ยังเหลืออีก {count} ส่วน", { count: remaining }) : t("ยังว่างอีก {count} ที่", { count: remaining })}</strong><small>${t("รอสมาชิกเข้าร่วม")}</small></div>${!locked && (isOwner || g.visibility !== "link") ? `<button type="button" class="group-invite-copy" data-action="copy-link" data-id="${id}" aria-label="${t("คัดลอกลิงก์เชิญ")}" title="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 20)}</button>` : ""}</div>` : ""}
           </div>
         </section>
@@ -2710,7 +2757,7 @@ function appProblemDialog() {
 }
 /** Dialog for reporting a problem; the submit button carries the same data attributes. */
 function problemDialog(attrs) {
-  return `<dialog id="problem-dialog" class="form-dialog problem-dialog" aria-labelledby="problem-title"><form method="dialog" id="problem-form" ${attrs}><div class="dialog-heading"><div><h2 id="problem-title">${t("แจ้งปัญหา")}</h2><p>${t("ตัวกลางจะพักเงินไว้ก่อน แล้วทีมงานจะติดต่อทั้งสองฝ่ายเพื่อตรวจสอบ")}</p></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิด")}">✕</button></div><fieldset class="problem-reasons">${["ยังไม่ได้รับของ", "ของไม่ตรงตามที่ตกลง", "ของเสียหาย / ใช้งานไม่ได้", "ได้ไม่ครบจำนวน"].map((reason, i) => `<label><input type="radio" name="reasonType" value="${escape(reason)}" ${i === 0 ? "checked" : ""}/><span>${t(reason)}</span></label>`).join("")}</fieldset><label>${t("รายละเอียด")}<textarea name="reasonDetail" maxlength="800" placeholder="${t("เช่น สั่งไป 2 ชิ้น ได้มา 1 ชิ้น / รูปที่ได้รับ")}"></textarea></label><div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">${t("ยกเลิก")}</button><button type="submit" class="button primary">${t("ส่งเรื่องให้ตัวกลาง")}</button></div></form></dialog>`;
+  return `<dialog id="problem-dialog" class="form-dialog problem-dialog" aria-labelledby="problem-title"><form method="dialog" id="problem-form" ${attrs}><div class="dialog-heading"><div><h2 id="problem-title">${t("แจ้งปัญหา")}</h2><p>${t("ตัวกลางจะพักเงินไว้ก่อน แล้วทีมงานจะติดต่อทั้งสองฝ่ายเพื่อตรวจสอบ")}</p></div><button type="button" class="dialog-close" data-action="close-dialog" aria-label="${t("ปิด")}">✕</button></div><fieldset class="problem-reasons">${["ยังไม่ได้รับของ", "ของไม่ตรงตามที่ตกลง", "ของเสียหาย / ใช้งานไม่ได้", "ได้ไม่ครบจำนวน"].map((reason, i) => `<label><input type="radio" name="reasonType" value="${escape(reason)}" ${i === 0 ? "checked" : ""}/><span>${t(reason)}</span></label>`).join("")}</fieldset><label>${t("รายละเอียด")}<textarea name="reasonDetail" maxlength="800" placeholder="${t("เช่น สั่งไป 2 ชิ้น ได้มา 1 ชิ้น")}"></textarea></label>${supabaseConfigured ? `<label class="slip-photo"><img data-problem-preview src="data:," alt="${t("รูปที่แนบ")}" hidden/><span>${icon("plus", 20)}<em data-problem-label>${t("แนบรูป (ถ้ามี)")}</em></span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" data-problem-photo/></label>` : ""}<div class="dialog-actions"><button type="button" class="button outline" data-action="close-dialog">${t("ยกเลิก")}</button><button type="submit" class="button primary">${t("ส่งเรื่องให้ตัวกลาง")}</button></div></form></dialog>`;
 }
 const SALE_STATUS = {
   ordered: ["รอโอนเงิน", "is-waiting"],
@@ -6022,6 +6069,35 @@ document.addEventListener("change", async (e) => {
     isGroup = input.id === "group-images",
     isAvatar = input.id === "profile-avatar",
     isListing = input.id === "listing-images";
+  if (input.matches?.("[data-problem-photo]")) {
+    const file = input.files?.[0], box = input.closest("label"), preview = box.querySelector("[data-problem-preview]");
+    const ok = file && ["image/jpeg", "image/png", "image/webp"].includes(file.type) && file.size <= 8 * 1024 * 1024;
+    if (file && !ok) {
+      input.value = "";
+      alertMessage(t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB"));
+    }
+    if (preview.src.startsWith("blob:")) URL.revokeObjectURL(preview.src);
+    preview.src = ok ? URL.createObjectURL(file) : "data:,";
+    preview.hidden = !ok;
+    box.querySelector("[data-problem-label]").textContent = ok ? t("เปลี่ยนรูป") : t("แนบรูป (ถ้ามี)");
+    return;
+  }
+  if (input.matches?.("[data-parcel-photo]")) {
+    const file = input.files?.[0], form = input.closest("[data-parcel-form]");
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      alertMessage(t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB"));
+      return;
+    }
+    keepParcelDraft(form);
+    if (parcelDraft.url) URL.revokeObjectURL(parcelDraft.url);
+    Object.assign(parcelDraft, { file, url: URL.createObjectURL(file) });
+    const preview = form.querySelector("[data-parcel-preview]");
+    preview.src = parcelDraft.url;
+    preview.hidden = false;
+    form.querySelector("[data-parcel-label]").textContent = t("เปลี่ยนรูปกล่องพัสดุ");
+    return;
+  }
   if (input.matches?.("[data-payment-slip-input][data-slip-key]")) {
     const file = input.files?.[0], step = input.closest(".slip-step"), status = step.querySelector("[data-payment-slip-status]");
     if (!file) return;
@@ -6878,7 +6954,7 @@ document.addEventListener("click", async (e) => {
         updateGroup(startFirstCycle(current, state.user.id));
       }
       render();
-      alertMessage(t("เริ่มรอบแรกแล้ว ให้สมาชิกยืนยันยอดเดือนนี้"));
+      alertMessage(t("เริ่มรอบแรกแล้ว รอสมาชิกโอนและแนบสลิป"));
     } else if (action === "confirm-cycle" || action === "open-cycle-pay") {
       const current = group(id),
         number = Number(btn.dataset.cycle),
@@ -7075,6 +7151,29 @@ document.addEventListener("click", async (e) => {
       dialog.addEventListener("close", () => dialog.remove(), { once: true });
       dialog.showModal();
       return;
+    } else if (action === "send-parcel") {
+      const current = group(id), { round, member } = btn.dataset;
+      if (!current || current.ownerId !== state.user?.id) throw Object.assign(new Error(), { code: "orderUnauthorized" });
+      keepParcelDraft(btn.closest("[data-parcel-form]"));
+      const draft = parcelDraft, tracking = draft.tracking.replace(/\s/g, "").toUpperCase();
+      if (!draft.file) return alertMessage(t("แนบรูปกล่องพัสดุก่อน"));
+      if (!/^[A-Z0-9-]{6,30}$/.test(tracking)) return alertMessage(t("เลขพัสดุต้องเป็นตัวอักษรอังกฤษหรือตัวเลข 6-30 ตัว"));
+      const label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = t("กำลังส่ง…");
+      try {
+        const file = await compressSlipImage(draft.file);
+        await sendSupabaseParcel(id, round === "one" ? null : Number(round), member, { carrier: draft.carrier, tracking, file }, state.user.id);
+      } catch (error) {
+        btn.disabled = false;
+        btn.innerHTML = label;
+        throw error;
+      }
+      if (draft.url) URL.revokeObjectURL(draft.url);
+      parcelDraft = {};
+      if (!(await refreshSupabaseGroups(actionSession))) return;
+      render();
+      alertMessage(t("แจ้งส่งของให้ {name} แล้ว", { name: name(member) }));
     } else if (action === "mark-shipped") {
       const current = group(id);
       if (!current || current.ownerId !== state.user?.id) throw Object.assign(new Error(), { code: "orderUnauthorized" });
@@ -7749,7 +7848,9 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const d = new FormData(f);
     const reason = [d.get("reasonType"), String(d.get("reasonDetail") || "").trim()].filter(Boolean).join(" · ");
-    const id = f.dataset.id, cycleNumber = f.dataset.cycle ? Number(f.dataset.cycle) : null;
+    const id = f.dataset.id, cycleNumber = f.dataset.cycle ? Number(f.dataset.cycle) : null, submit = f.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    submit.disabled = true;
     try {
       const current = group(id);
       if (!current || !current.members.includes(state.user?.id) || current.ownerId === state.user.id)
@@ -7760,13 +7861,15 @@ document.addEventListener("submit", async (e) => {
         notice(t("ผู้ซื้อแจ้งปัญหา"), t("{name} แจ้งปัญหาคำสั่งซื้อ “{title}”: {reason}", { name: state.user.name, title: current.name, reason }), `/groups/${id}`, current.ownerId);
       } else {
         if (!supabaseConfigured) throw new Error(t("ใช้ได้เมื่อเชื่อมต่อระบบชำระเงินจริง"));
-        await reportSupabaseProblem(id, cycleNumber, reason);
+        const photo = f.querySelector("[data-problem-photo]")?.files?.[0];
+        await reportSupabaseProblem(id, cycleNumber, reason, photo ? await compressSlipImage(photo) : null, state.user.id);
         if (!(await refreshSupabaseGroups(actionSession))) return;
       }
       f.closest("dialog")?.close();
       render();
       alertMessage(t("ส่งเรื่องแล้ว ตัวกลางพักเงินไว้และทีมงานจะติดต่อกลับ"));
     } catch (err) {
+      submit.disabled = false;
       const message = String(err?.message || "");
       alertError(message.includes("already_received") ? t("ยืนยันรับของไปแล้ว แจ้งปัญหาไม่ได้ ติดต่อทีมงานผ่านแชทแทน")
         : message.includes("problem_already_reported") ? t("คุณแจ้งปัญหานี้ไปแล้ว ทีมงานกำลังตรวจสอบ")

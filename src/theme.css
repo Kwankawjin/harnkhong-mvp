@@ -3215,3 +3215,11 @@ body.has-test-banner {
 .slip-photo input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
 .steps-breakdown { margin-bottom: 12px; }
 .steps-breakdown summary { display: flex; align-items: center; min-height: 44px; color: var(--blue); font-weight: 600; cursor: pointer; }
+.parcel-form label:not(.slip-photo) { display: grid; gap: 6px; font-size: 0.86rem; font-weight: 600; }
+.parcel-form select, .parcel-form input[name="tracking"] { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--line, #cbd5e1); border-radius: 12px; background: var(--bg-card, #fff); color: inherit; font: inherit; }
+.parcel { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line, #dde8f4); border-radius: 12px; }
+.parcel img { width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain; }
+.parcel dl { display: grid; gap: 6px; margin: 0; }
+.parcel dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.parcel dt { color: var(--muted, #64748b); }
+.parcel dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

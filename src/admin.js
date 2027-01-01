@@ -1,12 +1,11 @@
 import "./admin.css";
 
-// Menu in the order the work happens: confirm totals → check slips → settle problems → pay owners.
+// Menu in the order the work happens: check slips → settle problems → pay owners.
 const navItems = [
   ["dashboard", "งานวันนี้", "grid", ""],
-  ["approvals", "1. ยืนยันยอดกลุ่ม", "check", "งานที่ต้องทำ"],
-  ["payments", "2. ตรวจสลิป", "slip", "งานที่ต้องทำ"],
-  ["disputes", "3. แจ้งปัญหา", "alert", "งานที่ต้องทำ"],
-  ["payouts", "4. โอนให้เจ้าของ", "payout", "งานที่ต้องทำ"],
+  ["payments", "1. ตรวจสลิป", "slip", "งานที่ต้องทำ"],
+  ["disputes", "2. แจ้งปัญหา", "alert", "งานที่ต้องทำ"],
+  ["payouts", "3. โอนให้เจ้าของ", "payout", "งานที่ต้องทำ"],
   ["reports", "รายงานปัญหา", "flag", "งานที่ต้องทำ"],
   ["groups", "กลุ่มทั้งหมด", "groups", "ข้อมูล"],
   ["users", "สมาชิก", "users", "ข้อมูล"],
@@ -15,7 +14,7 @@ const navItems = [
   ["settings", "ตั้งค่า", "settings", "ระบบ"],
 ];
 // Old links (#/billing) now live on the slips page.
-const sectionAliases = { billing: "payments" };
+const sectionAliases = { billing: "payments", approvals: "payments" };
 // Pending work per section, shown as badges in the menu and as cards on the dashboard.
 let workCounts = {};
 
@@ -27,7 +26,6 @@ let dashboardRangeDays = 7;
 let paymentMonitorTimer = null;
 let seenPaymentReportIds = null;
 let groupApprovalMonitorTimer = null;
-let seenGroupApprovalCounts = null;
 let cachedAdminGroups = [];
 let cachedPaymentReports = [];
 let cachedBilling = { subscriptions: [], cycles: [] };
@@ -95,37 +93,12 @@ function paymentStatus(status, staleRevision = false) {
   return `<span class="admin-status ${tone}">${escapeHtml(label)}</span>`;
 }
 
-function groupApprovalRows(rows, emptyText = "ยังไม่มีสมาชิกยืนยันยอด", pendingOnly = true) {
-  const displayRows = pendingOnly
-    ? rows.filter((row) => Number(row.approval_count || 0) > 0
-      && Number(row.admin_approved_revision) !== Number(row.revision))
-    : rows;
-  const rendered = displayRows.map((row) => {
-    const count = Number(row.approval_count || 0);
-    const members = Number(row.member_count || 0);
-    const reviewed = Number(row.admin_approved_revision) === Number(row.revision);
-    const canReview = row.status !== "cancelled" && members === Number(row.capacity) && count === members && !reviewed;
-    const state = reviewed
-      ? '<span class="admin-status good">ยืนยันยอดรอบนี้แล้ว</span>'
-      : canReview
-        ? '<span class="admin-status pending">รอคุณตรวจยอดรอบนี้</span>'
-        : `<span class="admin-status ${count ? "pending" : ""}">สมาชิกยืนยัน ${escapeHtml(count)} / ${escapeHtml(members)} คน</span>`;
-    const reviewAction = canReview
-      ? `<button type="button" class="admin-primary" data-admin-action="confirm-group-revision" data-group-id="${escapeHtml(row.id)}" data-revision="${escapeHtml(row.revision)}">ตรวจยอดและยืนยันรอบ</button>`
-      : reviewed ? `<small>ยืนยันรอบแล้ว ${formatDate(row.admin_approved_at)}</small>` : `<small>รอสมาชิกครบ ${escapeHtml(members)} / ${escapeHtml(row.capacity)} คน</small>`;
-    const action = `<div class="admin-row-actions">${reviewAction}<button type="button" class="admin-danger" data-admin-action="delete-group" data-group-id="${escapeHtml(row.id)}" data-group-name="${escapeHtml(row.name)}">ลบกลุ่ม</button></div>`;
-    return `<tr><td><strong>${escapeHtml(row.name)}</strong><small>รอบยอด ${escapeHtml(row.revision)} · ${(row.category_labels || []).map(escapeHtml).join(" · ")}</small></td><td>${state}<small>ยอดรวม ${formatMoney(row.total_satang)}</small></td><td>${formatDate(row.last_approval_at)}</td><td>${action}</td></tr>`;
+function groupRows(rows, emptyText) {
+  const rendered = rows.map((row) => {
+    const members = Number(row.member_count || 0), capacity = Number(row.capacity), full = members === capacity;
+    return `<tr><td><strong>${escapeHtml(row.name)}</strong><small>${(row.category_labels || []).map(escapeHtml).join(" · ")}</small></td><td><span class="admin-status ${full ? "good" : "pending"}">${full ? "สมาชิกครบ" : "รอสมาชิก"} ${escapeHtml(members)} / ${escapeHtml(capacity)} คน</span></td><td>${formatMoney(row.total_satang)}</td><td><div class="admin-row-actions"><button type="button" class="admin-danger" data-admin-action="delete-group" data-group-id="${escapeHtml(row.id)}" data-group-name="${escapeHtml(row.name)}">ลบกลุ่ม</button></div></td></tr>`;
   }).join("");
-  return table(["กลุ่ม / รอบยอด", "สมาชิกยืนยัน", "ยืนยันล่าสุด", "ตรวจสอบ"], rendered, emptyText);
-}
-
-function approvalsContent(groupRows = cachedAdminGroups) {
-  const pending = groupRows.filter(isApprovalPending);
-  const waiting = groupRows.filter((row) => !isApprovalPending(row) && Number(row.approval_count || 0) > 0 && Number(row.admin_approved_revision) !== Number(row.revision) && row.status !== "cancelled");
-  const alerts = typeof Notification !== "undefined" && Notification.permission === "granted" ? "เปิดแจ้งเตือนแล้ว" : "เปิดแจ้งเตือนบนเครื่องนี้";
-  return `${howTo(["สมาชิกครบและทุกคนกดยืนยันยอดแล้ว กลุ่มจะขึ้นที่นี่", "ดูยอดรวมว่าสมเหตุสมผล แล้วกด <b>ยืนยันยอดกลุ่ม</b>", "หลังยืนยัน สมาชิกจะเห็น QR และโอนเงินได้"])}
-  <section class="admin-panel"><div class="admin-panel-heading"><div><h2>รอคุณยืนยัน ${pending.length ? `<span class="admin-count">${pending.length}</span>` : ""}</h2><p>กลุ่มที่สมาชิกครบและยืนยันยอดกันครบแล้ว</p></div><div class="admin-panel-actions"><button type="button" class="admin-secondary" data-admin-action="enable-group-alerts">${alerts}</button><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div></div>${groupApprovalRows(pending, "ไม่มีงานค้าง 🎉", false)}</section>
-  ${waiting.length ? `<section class="admin-panel admin-panel-muted"><div class="admin-panel-heading"><div><h2>กำลังรอสมาชิก</h2><p>ยังไม่ต้องทำอะไร รอให้สมาชิกครบหรือยืนยันยอดครบก่อน</p></div></div>${groupApprovalRows(waiting, "", false)}</section>` : ""}`;
+  return table(["กลุ่ม", "สมาชิก", "ยอดรวม", "จัดการ"], rendered, emptyText);
 }
 
 /** Slip rows for one-time groups, Plus and monthly cycles, pending first and history folded away. */
@@ -158,7 +131,7 @@ function paymentsContent(rows = cachedPaymentReports, billing = cachedBilling) {
   const alerts = typeof Notification !== "undefined" && Notification.permission === "granted" ? "เปิดแจ้งเตือนแล้ว" : "แจ้งเตือนเมื่อมีสลิปใหม่";
   return `${howTo(["เปิดดูสลิป เทียบ <b>ยอด</b> และ <b>ชื่อผู้โอน</b> กับเงินที่เข้าบัญชีจริง", "ตรงกัน กด <b>ยอดถูกต้อง</b> · ไม่ตรง กด <b>ไม่ถูกต้อง</b> แล้วพิมพ์เหตุผลให้สมาชิกเห็น", "เงินที่รับแล้วจะถูกพักไว้ จนกว่าสมาชิกได้รับของ แล้วไปขึ้นที่หน้าโอนเงินให้เจ้าของ"])}
   <div class="admin-page-actions"><button type="button" class="admin-secondary" data-admin-action="enable-payment-alerts">${alerts}</button><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div>
-  ${slipSection({ title: "กลุ่มจ่ายรอบเดียว", note: "สลิปที่สมาชิกแนบหลังยืนยันยอดกลุ่ม", headers, rows, isPending: (row) => row.status === "reported" && !row.stale_revision, render: oneTime, empty: "ไม่มีสลิปรอตรวจ" })}
+  ${slipSection({ title: "กลุ่มจ่ายรอบเดียว", note: "เฉพาะสลิปที่ระบบตรวจเองไม่ได้ต้องให้คุณดู", headers, rows, isPending: (row) => row.status === "reported" && !row.stale_revision, render: oneTime, empty: "ไม่มีสลิปรอตรวจ" })}
   ${slipSection({ title: "กลุ่มรายเดือน", note: "ยอดของแต่ละรอบล็อกไว้แล้ว ตรวจให้ตรงกับยอดในตาราง", headers, rows: billing.cycles || [], isPending: (row) => row.status === "reported", render: cycle, empty: "ไม่มีสลิปรอตรวจ" })}
   ${slipSection({ title: "แพ็กเกจ Plus", note: "กดยอดถูกต้องแล้ว Plus เริ่ม 1 เดือนทันที (ถ้ายังใช้อยู่จะต่อจากวันหมดเดิม)", headers, rows: billing.subscriptions || [], isPending: (row) => row.status === "reported", render: plus, empty: "ไม่มีสลิปรอตรวจ" })}`;
 }
@@ -196,17 +169,14 @@ function groupResultsContent(rows) {
   }
   if (!byCategory.size) return '<p class="admin-group-no-results">ไม่พบกลุ่มที่ตรงกับคำค้นหาหรือหมวดหมู่</p>';
   return [...byCategory].sort(([a], [b]) => a.localeCompare(b, "th-TH")).map(([category, categoryRows]) =>
-    `<section class="admin-group-category"><div class="admin-group-category-heading"><h3>${escapeHtml(category)}</h3><span>${categoryRows.length} กลุ่ม</span></div>${groupApprovalRows(categoryRows, "ไม่มีข้อมูลกลุ่ม", false)}</section>`,
+    `<section class="admin-group-category"><div class="admin-group-category-heading"><h3>${escapeHtml(category)}</h3><span>${categoryRows.length} กลุ่ม</span></div>${groupRows(categoryRows, "ไม่มีข้อมูลกลุ่ม")}</section>`,
   ).join("");
 }
 
 function groupsContent(rows) {
   cachedAdminGroups = rows;
   const categories = [...new Set(rows.flatMap(categoriesForGroup))].sort((a, b) => a.localeCompare(b, "th-TH"));
-  const alerts = typeof Notification !== "undefined" && Notification.permission === "granted"
-    ? "เปิดแจ้งเตือนบนอุปกรณ์นี้แล้ว"
-    : "เปิดแจ้งเตือนยอดกลุ่ม";
-  return `<section class="admin-panel"><div class="admin-panel-heading"><div><h2>กลุ่มทั้งหมด</h2><p>ค้นหาด้วยชื่อ หรือเลือกหมวดหมู่ · กลุ่มที่รอคุณยืนยันยอดอยู่บนสุด</p></div><div class="admin-panel-actions"><button type="button" class="admin-secondary" data-admin-action="enable-group-alerts">${alerts}</button><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div></div><div class="admin-group-filters"><label class="admin-group-filter admin-group-search">ค้นหาชื่อกลุ่ม<input type="search" data-admin-group-search value="${escapeHtml(groupSearchQuery)}" placeholder="พิมพ์ชื่อกลุ่มหรือสินค้า"/></label><label class="admin-group-filter admin-group-category-filter">หมวดหมู่<select data-admin-group-category><option value="all" ${groupCategoryFilter === "all" ? "selected" : ""}>ทุกหมวดหมู่</option>${categories.map((category) => `<option value="${escapeHtml(category)}" ${groupCategoryFilter === category ? "selected" : ""}>${escapeHtml(category)}</option>`).join("")}</select></label></div><div class="admin-group-results">${groupResultsContent(rows)}</div></section>`;
+  return `<section class="admin-panel"><div class="admin-panel-heading"><div><h2>กลุ่มทั้งหมด</h2><p>ค้นหาด้วยชื่อ หรือเลือกหมวดหมู่</p></div><div class="admin-panel-actions"><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div></div><div class="admin-group-filters"><label class="admin-group-filter admin-group-search">ค้นหาชื่อกลุ่ม<input type="search" data-admin-group-search value="${escapeHtml(groupSearchQuery)}" placeholder="พิมพ์ชื่อกลุ่มหรือสินค้า"/></label><label class="admin-group-filter admin-group-category-filter">หมวดหมู่<select data-admin-group-category><option value="all" ${groupCategoryFilter === "all" ? "selected" : ""}>ทุกหมวดหมู่</option>${categories.map((category) => `<option value="${escapeHtml(category)}" ${groupCategoryFilter === category ? "selected" : ""}>${escapeHtml(category)}</option>`).join("")}</select></label></div><div class="admin-group-results">${groupResultsContent(rows)}</div></section>`;
 }
 
 /** Plus and monthly-cycle slips (admin-only RPC), with signed slip links. */
@@ -264,41 +234,7 @@ function startPaymentMonitor() {
 
 async function pollGroupApprovals() {
   const { rows = [] } = await loadAdminGroups();
-  const current = new Map(rows.map((row) => [row.id, {
-    revision: Number(row.revision),
-    count: Number(row.approval_count || 0),
-  }]));
-  const incoming = seenGroupApprovalCounts === null
-    ? []
-    : rows.flatMap((row) => {
-      const count = Number(row.approval_count || 0);
-      const previous = seenGroupApprovalCounts.get(row.id);
-      const revisionChanged = previous && previous.revision !== Number(row.revision);
-      return count > 0 && (!previous || revisionChanged || count > previous.count)
-        ? [{ row, count }]
-        : [];
-    });
-  seenGroupApprovalCounts = current;
   cachedAdminGroups = rows;
-  if (incoming.length) {
-    const { row, count } = incoming[incoming.length - 1];
-    const message = `${row.name} · สมาชิกยืนยัน ${count}/${row.member_count} คน`;
-    feedback = `มีสมาชิกยืนยันยอดใหม่: ${message}`;
-    for (const item of incoming) {
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        const notice = new Notification("HarnKhong · สมาชิกยืนยันยอด", {
-          body: `${item.row.name} · ยืนยันแล้ว ${item.count}/${item.row.member_count} คน`,
-          tag: `group-approval-${item.row.id}-${item.row.revision}-${item.count}`,
-        });
-        notice.onclick = () => {
-          window.focus();
-          history.pushState({}, "", "/admin#/approvals");
-          mountAdminPage({ supabase: currentClient, supabaseConfigured: Boolean(currentClient) });
-          notice.close();
-        };
-      }
-    }
-  }
   if (activeSection() === "groups") {
     const content = document.querySelector(".admin-content");
     if (content) {
@@ -316,12 +252,7 @@ async function pollGroupApprovals() {
         if (focusedFilter === "search" && selection !== null) nextFilter.setSelectionRange(selection, selection);
       }
     }
-  } else if (activeSection() === "approvals" && incoming.length) {
-    const content = document.querySelector(".admin-content");
-    if (content) content.innerHTML = approvalsContent(rows);
   }
-  const toast = document.querySelector(".admin-toast");
-  if (toast && incoming.length) toast.textContent = feedback;
 }
 
 function startGroupApprovalMonitor() {
@@ -401,7 +332,6 @@ function dashboardContent(data, work = { counts: {}, money: null, owedTotal: 0 }
   const activity = (data.recentActivity || []).map((item) => `<li><span class="admin-activity-dot" aria-hidden="true"></span><div><strong>${escapeHtml(activityNames[item.kind] || "กิจกรรมกลุ่ม")}</strong><p>${escapeHtml(item.actor || "สมาชิก")} · ${escapeHtml(item.target || "")}</p></div><time datetime="${escapeHtml(item.created_at)}">${formatDate(item.created_at)}</time></li>`).join("");
   const statusLine = (label, state) => `<div class="admin-system-row"><span>${label}</span><strong class="${state === "unavailable" ? "is-unavailable" : "is-ok"}"><i></i>${state === "connected" ? "เชื่อมต่อแล้ว" : state === "authorized" ? "ยืนยันสิทธิ์แล้ว" : "ยังไม่มีข้อมูล"}</strong></div>`;
   const todo = [
-    ["approvals", "ยืนยันยอดกลุ่ม", "กลุ่มที่สมาชิกครบและยืนยันยอดแล้ว"],
     ["payments", "ตรวจสลิป", "สลิปกลุ่มรอบเดียว รายเดือน และ Plus"],
     ["disputes", "แจ้งปัญหา", "เงินถูกพักจนกว่าจะตัดสิน"],
     ["payouts", "โอนเงินให้เจ้าของ", work.owedTotal ? `รวม ${formatMoney(work.owedTotal)}` : "สมาชิกได้รับของแล้ว"],
@@ -409,7 +339,7 @@ function dashboardContent(data, work = { counts: {}, money: null, owedTotal: 0 }
   ];
   const totalWork = todo.reduce((sum, [key]) => sum + (Number(work.counts[key]) || 0), 0);
   const totals = work.money;
-  return `<section class="admin-today"><div class="admin-panel-heading"><div><h2>${totalWork ? `วันนี้มีงานค้าง ${totalWork} รายการ` : "ไม่มีงานค้าง 🎉"}</h2><p>ทำตามลำดับ 1 → 4 กดการ์ดเพื่อไปที่งานนั้น</p></div><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div><div class="admin-todo-grid">${todo.map(([key, label, note], index) => `<a class="admin-todo ${work.counts[key] ? "has-work" : ""}" href="/admin#/${key}" data-admin-nav><span class="admin-todo-step">${index + 1}</span><span class="admin-todo-text"><b>${label}</b><small>${note}</small></span><strong>${work.counts[key] ?? "—"}</strong></a>`).join("")}</div></section>
+  return `<section class="admin-today"><div class="admin-panel-heading"><div><h2>${totalWork ? `วันนี้มีงานค้าง ${totalWork} รายการ` : "ไม่มีงานค้าง 🎉"}</h2><p>ทำตามลำดับ 1 → 3 กดการ์ดเพื่อไปที่งานนั้น</p></div><button type="button" class="admin-secondary" data-admin-action="reload">รีเฟรช</button></div><div class="admin-todo-grid">${todo.map(([key, label, note], index) => `<a class="admin-todo ${work.counts[key] ? "has-work" : ""}" href="/admin#/${key}" data-admin-nav><span class="admin-todo-step">${index + 1}</span><span class="admin-todo-text"><b>${label}</b><small>${note}</small></span><strong>${work.counts[key] ?? "—"}</strong></a>`).join("")}</div></section>
     ${totals ? `<section class="admin-panel admin-money"><div class="admin-panel-heading"><div><h2>เงินในระบบ</h2><p>จากสลิปที่ตรวจแล้วทั้งหมด</p></div></div><dl class="admin-money-grid"><div><dt>สมาชิกโอนเข้ามา</dt><dd>${formatMoney(totals.gross)}</dd></div><div><dt>ค่าคอม 2% (รายได้แพลตฟอร์ม)</dt><dd>${formatMoney(totals.commission)}</dd></div><div><dt>พักไว้ รอสมาชิกรับของ</dt><dd>${formatMoney(totals.held)}</dd></div><div><dt>โอนให้เจ้าของแล้ว</dt><dd>${formatMoney(totals.paidOut)}</dd></div></dl></section>` : ""}
     <section class="admin-stat-grid">${statCard("สมาชิกทั้งหมด", data.stats.users ?? "—", "บัญชีที่สมัครแล้ว", "♙", "blue")}${statCard("กลุ่มทั้งหมด", data.stats.groups ?? "—", "กลุ่มหารของ", "♧", "violet")}${statCard("กลุ่มที่ยังรอสมาชิก", data.stats.awaitingGroups ?? "—", "ยังไม่ครบหรือยังยืนยันไม่ครบ", "◷", "amber")}${statCard("สินค้าในระบบ", data.stats.activeProducts ?? "—", "สินค้าที่เปิดอยู่", "◇", "green")}</section>
     <section class="admin-panel admin-analytics"><div class="admin-panel-heading"><div><h2>กลุ่มที่สร้างใหม่</h2><p>จำนวนกลุ่มที่สร้างในแต่ละวัน</p></div><label class="admin-range-label">ช่วงวันที่<select data-admin-range aria-label="ช่วงวันที่ของกราฟ"><option value="7" ${dashboardRangeDays === 7 ? "selected" : ""}>7 วัน</option><option value="30" ${dashboardRangeDays === 30 ? "selected" : ""}>30 วัน</option><option value="90" ${dashboardRangeDays === 90 ? "selected" : ""}>90 วัน</option></select></label></div><div class="admin-analytics-body admin-analytics-full"><div>${chart}</div></div></section>
@@ -429,13 +359,10 @@ async function invoke(action, payload = {}) {
   return data;
 }
 
-const isApprovalPending = (row) => row.status !== "cancelled" && Number(row.member_count) === Number(row.capacity)
-  && Number(row.approval_count) === Number(row.member_count) && Number(row.admin_approved_revision) !== Number(row.revision);
 /** How much work is waiting in each section. A part that fails to load just shows no badge. */
 async function loadWorkCounts() {
   const settle = async (promise) => { try { const { data, error } = await promise; return error ? null : data; } catch { return null; } };
-  const [groups, payments, billing, payouts, disputes, appReports] = await Promise.all([
-    settle(currentClient.rpc("admin_list_groups", { p_limit: 500 })),
+  const [payments, billing, payouts, disputes, appReports] = await Promise.all([
     settle(currentClient.rpc("admin_group_payment_reports", { p_limit: 200 })),
     settle(currentClient.rpc("admin_billing_queue")),
     settle(currentClient.rpc("admin_payouts")),
@@ -446,7 +373,6 @@ async function loadWorkCounts() {
     + [...(billing?.subscriptions || []), ...(billing?.cycles || [])].filter((row) => row.status === "reported").length;
   const owed = (payouts || []).filter((row) => Number(row.owed_satang) > 0);
   workCounts = {
-    approvals: (groups || []).filter(isApprovalPending).length,
     payments: slips,
     disputes: (disputes || []).filter((row) => row.status === "open").length,
     payouts: owed.length,
@@ -541,7 +467,7 @@ function disputesContent(rows) {
     const actions = open
       ? `<div class="admin-row-actions"><button type="button" class="admin-primary" data-admin-action="resolve-dispute" data-outcome="released" data-dispute-id="${escapeHtml(row.id)}" data-label="${escapeHtml(row.member_name)} · ${escapeHtml(row.group_name)}">ปล่อยเงินให้เจ้าของ</button><button type="button" class="admin-danger" data-admin-action="resolve-dispute" data-outcome="refunded" data-dispute-id="${escapeHtml(row.id)}" data-label="${escapeHtml(row.member_name)} · ${escapeHtml(row.group_name)}">คืนเงินสมาชิก</button></div>`
       : `<small>${escapeHtml(row.resolution_note || "")}</small>`;
-    return `<tr><td><strong>${escapeHtml(row.group_name)}</strong><small>${row.cycle_number ? `รอบที่ ${escapeHtml(row.cycle_number)} · ` : ""}เจ้าของ ${escapeHtml(row.owner_name)}</small><small>${row.shipped_at ? `แจ้งส่งของ ${formatDate(row.shipped_at)}` : "ยังไม่แจ้งส่งของ"}</small></td><td><strong>${escapeHtml(row.member_name)}</strong><small>${escapeHtml(row.member_email)}</small></td><td>${escapeHtml(row.reason)}<small>${formatDate(row.created_at)}</small></td><td><span class="admin-status ${open ? "bad" : "good"}">${escapeHtml(disputeStatus[row.status] || row.status)}</span></td><td>${actions}</td></tr>`;
+    return `<tr><td><strong>${escapeHtml(row.group_name)}</strong><small>${row.cycle_number ? `รอบที่ ${escapeHtml(row.cycle_number)} · ` : ""}เจ้าของ ${escapeHtml(row.owner_name)}</small><small>${row.shipped_at ? `แจ้งส่งของ ${formatDate(row.shipped_at)}` : "ยังไม่แจ้งส่งของ"}</small></td><td><strong>${escapeHtml(row.member_name)}</strong><small>${escapeHtml(row.member_email)}</small></td><td>${escapeHtml(row.reason)}<small>${formatDate(row.created_at)}</small>${row.photo_url ? `<a href="${escapeHtml(row.photo_url)}" target="_blank" rel="noopener noreferrer">ดูรูปที่แนบ</a>` : ""}</td><td><span class="admin-status ${open ? "bad" : "good"}">${escapeHtml(disputeStatus[row.status] || row.status)}</span></td><td>${actions}</td></tr>`;
   }).join("");
   const openCount = rows.filter((row) => row.status === "open").length;
   return `${howTo(["ระหว่างที่มีเรื่องเปิดอยู่ เงินของกลุ่มนั้นถูก <b>พักไว้</b> และไม่ยืนยันรับของอัตโนมัติ", "คุยกับทั้งสมาชิกและเจ้าของกลุ่ม ขอรูปหรือหลักฐาน", "ตัดสิน: <b>ปล่อยเงินให้เจ้าของ</b> หรือ <b>คืนเงินสมาชิก</b> (โอนคืนนอกแอปก่อน แล้วจดเลขอ้างอิง)"])}<section class="admin-panel"><div class="admin-panel-heading"><div><h2>รอตัดสิน ${openCount ? `<span class="admin-count">${openCount}</span>` : ""}</h2><p>เรื่องที่สมาชิกหรือผู้ซื้อแจ้งเข้ามา</p></div></div>${table(["กลุ่ม", "ผู้แจ้ง", "ปัญหา", "สถานะ", "ตัดสิน"], body, "ไม่มีเรื่องค้าง 🎉")}</section>`;
@@ -650,15 +576,15 @@ async function getSectionContent(section) {
     cachedBilling = billing;
     return paymentsContent(paymentRows, billing);
   }
-  if (section === "approvals") {
-    const { rows } = await loadAdminGroups();
-    cachedAdminGroups = rows;
-    return approvalsContent(rows);
-  }
   if (section === "disputes") {
     const { data, error } = await currentClient.rpc("admin_disputes");
     if (error) throw new Error(billingErrorMessage(error));
-    return disputesContent(data || []);
+    const rows = await Promise.all((data || []).map(async (row) => {
+      if (!row.photo_path) return row;
+      const { data: signed } = await currentClient.storage.from("problem-photos").createSignedUrl(row.photo_path, 600);
+      return { ...row, photo_url: signed?.signedUrl || null };
+    }));
+    return disputesContent(rows);
   }
   if (section === "users") {
     const { data: rows, error } = await currentClient.rpc("admin_users", { p_limit: 500 });
@@ -762,7 +688,6 @@ export function unmountAdminPage() {
   paymentMonitorTimer = null;
   groupApprovalMonitorTimer = null;
   seenPaymentReportIds = null;
-  seenGroupApprovalCounts = null;
   currentClient = null;
   document.body.classList.remove("admin-mode");
 }
@@ -807,7 +732,6 @@ document.addEventListener("click", async (event) => {
     paymentMonitorTimer = null;
     groupApprovalMonitorTimer = null;
     seenPaymentReportIds = null;
-    seenGroupApprovalCounts = null;
     await currentClient.auth.signOut();
     feedback = "ออกจากระบบแล้ว";
     renderLogin();
@@ -819,14 +743,6 @@ document.addEventListener("click", async (event) => {
     } else {
       const permission = await Notification.requestPermission();
       feedback = permission === "granted" ? "เปิดแจ้งเตือนรายการโอนแล้ว" : "เบราว์เซอร์ไม่ได้รับอนุญาตให้แจ้งเตือน";
-    }
-    mountAdminPage({ supabase: currentClient, supabaseConfigured: true });
-  } else if (action === "enable-group-alerts") {
-    if (typeof Notification === "undefined") {
-      feedback = "เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนบนอุปกรณ์";
-    } else {
-      const permission = await Notification.requestPermission();
-      feedback = permission === "granted" ? "เปิดแจ้งเตือนสมาชิกยืนยันยอดแล้ว" : "เบราว์เซอร์ไม่ได้รับอนุญาตให้แจ้งเตือน";
     }
     mountAdminPage({ supabase: currentClient, supabaseConfigured: true });
   } else if (action === "send-test-push") {
@@ -882,24 +798,6 @@ document.addEventListener("click", async (event) => {
       feedback = "ลบประกาศแล้ว";
     } catch (error) {
       feedback = error.message || "ลบไม่สำเร็จ";
-    } finally {
-      busy = false;
-      mountAdminPage({ supabase: currentClient, supabaseConfigured: true });
-    }
-  } else if (action === "confirm-group-revision") {
-    const groupId = button.dataset.groupId;
-    const revision = Number(button.dataset.revision);
-    if (!groupId || !Number.isSafeInteger(revision) || busy) return;
-    if (!confirm("ตรวจสอบยอดรอบปัจจุบันแล้ว และยืนยันให้สมาชิกเห็นว่ายอดรอบนี้ผ่านแล้วใช่หรือไม่?")) return;
-    busy = true;
-    button.disabled = true;
-    button.textContent = "กำลังบันทึก…";
-    try {
-      const { error } = await currentClient.rpc("confirm_group_revision", { p_group: groupId, p_revision: revision });
-      if (error) throw new Error(error.code === "40001" || error.code === "23514" ? "สมาชิกยังยืนยันไม่ครบ หรือกลุ่มมีการเปลี่ยนยอดแล้ว" : billingErrorMessage(error));
-      feedback = "ยืนยันยอดรอบกลุ่มแล้ว";
-    } catch (error) {
-      feedback = error.message || "ยืนยันยอดรอบกลุ่มไม่สำเร็จ";
     } finally {
       busy = false;
       mountAdminPage({ supabase: currentClient, supabaseConfigured: true });
