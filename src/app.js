@@ -52,6 +52,7 @@ import {
   AUTO_RECEIPT_DAYS,
   receiptState,
   receiptDone,
+  everyoneReceived,
   autoReceiptAt,
   autoReceiptDaysLeft,
   saleMode,
@@ -2420,7 +2421,8 @@ const inHistory = (g) => Boolean(g.closedAt) || hiddenForMe(g);
 /** Owner: close a finished group (records stay; it leaves every list). */
 function closeGroupBox(g) {
   if (g.closedAt) return softBox({ tone: "green", icon: "check", title: t("ปิดกลุ่มแล้ว"), note: t("กลุ่มย้ายไปที่ประวัติ ข้อมูลเงินและสลิปยังเก็บไว้ครบ") });
-  return softBox({ tone: "green", icon: "check", title: t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: t("ทุกคนได้รับของและคุณได้รับเงินครบแล้ว ปิดกลุ่มเพื่อเก็บเข้าประวัติ ข้อมูลเงินและสลิปไม่หาย"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) });
+  const received = supabaseConfigured && g.billing !== "monthly" && everyoneReceived(g);
+  return softBox({ tone: "green", icon: "check", title: received ? t("ทุกคนได้รับของแล้ว ปิดกลุ่มได้เลย") : t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด เงินที่ยังไม่ได้รับ แอดมินจะโอนให้ตามปกติ"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) });
 }
 /** Member: the group is over for me, offer to hide it from my list. */
 function hideGroupButton(g) {
@@ -2434,7 +2436,7 @@ function monthlyEndControls(g) {
   if (!cycle || g.closedAt) return "";
   if (monthlyEnded(g)) return closeGroupBox(g);
   if (g.lastCycle)
-    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note: t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบและโอนเงินครบ คุณปิดกลุ่มได้"), action: boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true) });
+    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note: t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบและทุกคนได้รับของ คุณปิดกลุ่มได้"), action: boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true) });
   return `<button class="button outline full summary-action-btn" data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle="${cycle.number}"><span class="summary-btn-left">${icon("clock", 18)} <span>${t("จบกลุ่มหลังรอบนี้ (รอบที่ {number})", { number: cycle.number })}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>`;
 }
 /** Suggestions after someone finished paying for a one-time group. */
@@ -2845,14 +2847,15 @@ function ownerStepsCard(g, p, id, { full, locked, remaining, approved, net, rows
   const shippedAt = groupShipment(g), paidOut = (g.payoutsReceived || []).length > 0;
   const payers = g.members.filter((memberId) => memberId !== g.ownerId), paid = payers.filter((memberId) => g.memberSlips?.[memberId] === "verified");
   const meets = meetsFirst(g, p), settled = meets && meetSettled(g, payers, paid);
-  const at = paidOut ? 5 : shippedAt ? 4 : !full ? 1 : meets ? !g.meetup ? 2 : settled ? 4 : 3 : payers.length && paid.length === payers.length ? 3 : 2;
+  const received = supabaseConfigured && everyoneReceived(g);
+  const at = paidOut || received ? 5 : shippedAt ? 4 : !full ? 1 : meets ? !g.meetup ? 2 : settled ? 4 : 3 : payers.length && paid.length === payers.length ? 3 : 2;
   const body = !full && !g.closedAt && !locked
     ? softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: meetsFirst(g, p) ? t("ครบแล้วค่อยนัดรับของ") : t("ครบแล้วสมาชิกจะโอนและแนบสลิป") })
     : !supabaseConfigured && full && !approved && !locked && !g.closedAt
       ? softBox({ title: t("สมาชิกครบแล้ว"), note: t("ยืนยันยอดเพื่อเริ่มกลุ่ม คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดกลุ่ม"), `data-action="approve-owner" data-id="${escape(id)}" data-revision="${g.revision}"`)
       : "";
   const ship = supabaseConfigured && full && !g.closedAt ? meets ? meetOwnerStep(g, id, { payers, paid, settled, shippedAt }) : ownerDelivery(g, id, { payers, paid, shippedAt }) : "";
-  const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut)) ? closeGroupBox(g) : "";
+  const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut || received)) ? closeGroupBox(g) : "";
   const account = myPayoutAccount() ? "" : a("/profile#payout-account", `<span class="payout-warn-icon">${icon("alert-circle", 26)}</span><span><b>${t("ยังไม่มีบัญชีรับเงิน")}</b><small>${t("เพิ่มบัญชีเพื่อรับโอนเงินจากกลุ่ม")}</small></span>${icon("chevron", 20)}`, "payout-warning");
   return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong><details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details><div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
 }
@@ -2889,7 +2892,7 @@ function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategorie
         <section class="members-card group-members-card" aria-labelledby="members-heading">
           <div class="group-section-head"><div><h2 id="members-heading">${unitMode(g) ? t("จองแล้ว {count} / {capacity} ส่วน", { count: takenUnits(g), capacity: g.capacity }) : t("สมาชิก {count} / {capacity} คน", { count: g.members.length, capacity: g.capacity })}</h2><p>${status}</p></div><strong>${remaining ? unitMode(g) ? t("เหลือ {count} ส่วน", { count: remaining }) : t("ว่าง {count} ที่", { count: remaining }) : unitMode(g) ? t("จองครบทุกส่วนแล้ว") : t("สมาชิกครบแล้ว")}</strong></div>
           <div class="progress" role="progressbar" aria-label="${t("ความคืบหน้า")}" aria-valuemin="0" aria-valuemax="${g.capacity}" aria-valuenow="${takenUnits(g)}"><span style="width:${(takenUnits(g) / g.capacity) * 100}%"></span></div>
-          <div class="group-member-list">${g.members.map((memberId) => { const memberName = name(memberId); const memberProfile = state.profiles?.[memberId] || {}; const memberAvatar = profileAvatarMarkup({ name: memberName, avatar: memberProfile.avatar || memberProfile.avatar_url || "" }); const profileHref = `/profile/member/${encodeURIComponent(memberId)}?group=${encodeURIComponent(id)}`; const memberApproved = monthlyCycle ? Boolean(monthlyCycle.confirmations[memberId]) : g.approvals[memberId] === g.revision; const inThisCycle = !monthlyCycle || monthlyCycle.members.includes(memberId); return `<div class="group-member-row">${a(profileHref, `<span class="avatar small">${memberAvatar}</span><span class="group-member-name"><strong>${escape(memberName)}</strong>${memberId === g.ownerId && !memberName.includes("หัวหน้ากลุ่ม") ? `<small>${t("หัวหน้ากลุ่ม")}${unitMode(g) && !unitsOf(g, memberId) ? ` · ${t("ขายอย่างเดียว")}` : ""}</small>` : ""}${unitMode(g) && unitsOf(g, memberId) ? `<small class="member-units">${unitsLabel(g, memberId)}</small>` : ""}</span>`, "group-member-person")}${supabaseConfigured ? memberSlipBadge(g, memberId, monthlyCycle, inThisCycle) : `<span class="member-approval ${memberApproved && (adminApproved || monthlyCycle) ? "approved" : ""}">${monthlyCycle ? !inThisCycle ? t("เริ่มจ่ายรอบหน้า") : memberApproved ? t("ยืนยันรอบนี้แล้ว") : t("รอยืนยันรอบนี้") : memberApproved ? adminApproved ? t("ยืนยันยอดกลุ่มแล้ว") : t("สมาชิกยืนยันแล้ว") : t("รอยืนยันยอด")}</span>`}<b>${monthlyCycle ? inThisCycle ? money(monthlyCycle.amounts[memberId]) : "–" : money(alloc[memberId])}</b>${isOwner && !locked && memberId !== me ? `<button class="button danger-soft" data-action="kick-member" data-id="${id}" data-member="${memberId}">${t("เตะออก")}</button>` : ""}</div>`; }).join("")}
+          <div class="group-member-list">${g.members.map((memberId) => { const memberName = name(memberId); const memberProfile = state.profiles?.[memberId] || {}; const memberAvatar = profileAvatarMarkup({ name: memberName, avatar: memberProfile.avatar || memberProfile.avatar_url || "" }); const profileHref = `/profile/member/${encodeURIComponent(memberId)}?group=${encodeURIComponent(id)}`; const memberApproved = monthlyCycle ? Boolean(monthlyCycle.confirmations[memberId]) : g.approvals[memberId] === g.revision; const inThisCycle = !monthlyCycle || monthlyCycle.members.includes(memberId); return `<div class="group-member-row">${a(profileHref, `<span class="avatar small">${memberAvatar}</span><span class="group-member-name"><strong>${escape(memberName)}</strong>${memberId === g.ownerId && !memberName.includes("หัวหน้ากลุ่ม") ? `<small>${t("หัวหน้ากลุ่ม")}${unitMode(g) && !unitsOf(g, memberId) ? ` · ${t("ขายอย่างเดียว")}` : ""}</small>` : ""}${unitMode(g) && unitsOf(g, memberId) ? `<small class="member-units">${unitsLabel(g, memberId)}</small>` : ""}</span>`, "group-member-person")}${supabaseConfigured ? memberSlipBadge(g, memberId, monthlyCycle, inThisCycle) : `<span class="member-approval ${memberApproved && (adminApproved || monthlyCycle) ? "approved" : ""}">${monthlyCycle ? !inThisCycle ? t("เริ่มจ่ายรอบหน้า") : memberApproved ? t("ยืนยันรอบนี้แล้ว") : t("รอยืนยันรอบนี้") : memberApproved ? adminApproved ? t("ยืนยันยอดกลุ่มแล้ว") : t("สมาชิกยืนยันแล้ว") : t("รอยืนยันยอด")}</span>`}<b>${monthlyCycle ? inThisCycle ? money(monthlyCycle.amounts[memberId]) : "–" : money(alloc[memberId])}</b>${isOwner && !locked && !g.closedAt && memberId !== me ? `<button class="button danger-soft" data-action="kick-member" data-id="${id}" data-member="${memberId}">${t("เตะออก")}</button>` : ""}</div>`; }).join("")}
             ${remaining ? `<div class="group-open-row"><span class="avatar small">${icon("plus", 18)}</span><div><strong>${unitMode(g) ? t("ยังเหลืออีก {count} ส่วน", { count: remaining }) : t("ยังว่างอีก {count} ที่", { count: remaining })}</strong><small>${t("รอสมาชิกเข้าร่วม")}</small></div>${!locked && (isOwner || g.visibility !== "link") ? `<button type="button" class="group-invite-copy" data-action="copy-link" data-id="${id}" aria-label="${t("คัดลอกลิงก์เชิญ")}" title="${t("คัดลอกลิงก์เชิญ")}">${icon("link", 20)}</button>` : ""}</div>` : ""}
           </div>
         </section>
@@ -7272,7 +7275,7 @@ document.addEventListener("click", async (e) => {
       const current = group(id);
       if (!current || !state.user) throw Object.assign(new Error(), { code: "orderUnauthorized" });
       const me = state.user.id;
-      if (action === "close-group" && !confirm(t("ปิดกลุ่มนี้ใช่ไหม? กลุ่มจะหายจากหน้าสำรวจและรายการกลุ่ม ข้อมูลเงินและสลิปยังเก็บไว้ในประวัติ")))
+      if (action === "close-group" && !confirm(t("ปิดกลุ่มนี้ใช่ไหม? กลุ่มจะออกจากรายการของสมาชิกทุกคนและเปิดใหม่ไม่ได้ ข้อมูลเงินและสลิปยังเก็บไว้ในประวัติ")))
         return;
       const cycleNumber = btn.dataset.cycle ? Number(btn.dataset.cycle) : null;
       if (action === "end-after-cycle" && cycleNumber && !confirm(t("จบกลุ่มหลังรอบที่ {number} ใช่ไหม? จะไม่มีการเปิดรอบใหม่และไม่เก็บเงินรอบถัดไป สมาชิกจะเห็นว่ารอบนี้เป็นรอบสุดท้าย", { number: cycleNumber })))
@@ -7292,7 +7295,7 @@ document.addEventListener("click", async (e) => {
         }
       } catch (err) {
         const message = String(err?.message || "");
-        if (message.includes("group_not_finished")) throw new Error(t("ยังปิดไม่ได้: ต้องให้ทุกคนได้รับของ และแอดมินโอนเงินให้คุณครบก่อน"));
+        if (message.includes("group_not_finished")) throw new Error(t("ยังปิดไม่ได้: ต้องให้สมาชิกทุกคนจ่ายและยืนยันว่าได้รับของก่อน"));
         if (message.includes("group_still_active")) throw new Error(t("ยังซ่อนไม่ได้: รอให้คุณได้รับของก่อน"));
         throw err;
       }

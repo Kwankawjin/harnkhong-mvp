@@ -81,13 +81,17 @@ insert into r select 'finished: paid, not shipped', private.group_finished('1111
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
 do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000001'); insert into r values ('owner closes too early','ALLOWED (bad)'); exception when others then insert into r values ('owner closes too early', sqlerrm); end $$;
 insert into public.group_shipments (group_id, shipped_at, shipped_by) values ('11111111-0000-0000-0000-000000000001', now() - interval '8 days', '00000000-0000-0000-0000-00000000000c');
-insert into r select 'finished: received, owner not paid', private.group_finished('11111111-0000-0000-0000-000000000001')::text;
-insert into public.group_payouts (group_id, owner_id, net_satang, paid_by) values ('11111111-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000c', 19600, '00000000-0000-0000-0000-00000000000c');
-insert into r select 'finished: owner paid', private.group_finished('11111111-0000-0000-0000-000000000001')::text;
+insert into r select 'finished: received, owner not paid (want true)',private.group_finished('11111111-0000-0000-0000-000000000001')::text;
+-- a buyer who has not paid keeps the group open (needs 20270102170000_close_after_receipts.sql)
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000d');
+insert into public.group_members (group_id, user_id, display_name) values ('11111111-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000d', 'd');
+insert into r select 'finished: one buyer unpaid (want false)', private.group_finished('11111111-0000-0000-0000-000000000001')::text;
+delete from public.group_members where user_id = '00000000-0000-0000-0000-00000000000d';
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000001'); insert into r values ('member closes','ALLOWED (bad)'); exception when others then insert into r values ('member closes', sqlerrm); end $$;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
-insert into r select 'owner closes', (public.close_group('11111111-0000-0000-0000-000000000001'))->>'closed';
+insert into r select 'owner closes before payout', (public.close_group('11111111-0000-0000-0000-000000000001'))->>'closed';
+insert into r select 'still owed after closing (want 19600)', owed_satang::text from private.group_payout_summary('11111111-0000-0000-0000-000000000001');
 do $$ begin insert into public.group_members (group_id, user_id, display_name) values ('11111111-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b', 'b'); insert into r values ('join closed group','ALLOWED (bad)'); exception when others then insert into r values ('join closed group', sqlerrm); end $$;
 insert into public.group_members (group_id, user_id, display_name) select '11111111-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000a', 'a' where false;
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');

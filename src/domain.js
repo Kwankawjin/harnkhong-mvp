@@ -457,6 +457,21 @@ export function receiptState({ received = false, shippedAt = null, dispute = nul
   return new Date(now).getTime() >= new Date(autoReceiptAt(shippedAt)).getTime() ? "auto_received" : "shipped";
 }
 export const receiptDone = (state) => state === "received" || state === "auto_received";
+/**
+ * One-time group, seen by its owner: does every buyer have the item? Refunded buyers and people who
+ * turned the item down at the pickup count as settled. The database checks again when closing.
+ */
+export function everyoneReceived(g, now = new Date()) {
+  const slip = (id) => g.memberSlips?.[id];
+  const buyers = g.members.filter((id) => id !== g.ownerId);
+  const disputes = (g.disputes || []).filter((d) => String(d.cycle) === "one");
+  if (!buyers.some((id) => slip(id) === "verified") || disputes.some((d) => d.status === "open")) return false;
+  return buyers.every((id) => {
+    if (g.meetAnswers?.[id]?.state === "declined" && !["reported", "verified"].includes(slip(id))) return true;
+    const state = receiptState({ received: Boolean(g.receipts?.includes(id)), shippedAt: g.shipments?.one?.at, dispute: disputes.find((d) => d.user_id === id), now });
+    return state === "refunded" || (slip(id) === "verified" && receiptDone(state));
+  });
+}
 /** Whole days left before the automatic confirmation (0 when due). */
 export function autoReceiptDaysLeft(shippedAt, now = new Date()) {
   if (!shippedAt) return null;

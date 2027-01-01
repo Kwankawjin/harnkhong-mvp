@@ -69,7 +69,7 @@ export async function loadSupabaseGroups(client = supabase) {
   const names = Object.assign({}, ...bundles.map((bundle) => bundle.names));
   const memberIds = [...new Set(Object.keys(names))];
   const paymentReportsByGroup = new Map();
-  const myReceipts = new Set();
+  const receipts = new Map(); // who has the item, in groups I belong to (RLS)
   const myPayouts = new Map();
   const cycleHistory = new Map();
   // Shipping and problem reports (migration 20261120210000). Keys: "one" or the cycle number.
@@ -80,6 +80,7 @@ export async function loadSupabaseGroups(client = supabase) {
   const meetups = new Map();
   const meetAnswers = new Map(); // mine, or everyone's in groups I own
   const hidden = new Set();
+  let currentUserId = null;
   if (memberIds.length && client.auth?.getSession) {
     const { data: sessionData, error: sessionError } =
       await client.auth.getSession();
@@ -92,14 +93,18 @@ export async function loadSupabaseGroups(client = supabase) {
         // Receipts table arrives with migration 20261120130000; until then there are none.
         (async () => {
           try {
-            const result = await client.from("group_receipts").select("group_id").eq("user_id", userId);
+            const result = await client.from("group_receipts").select("group_id,user_id");
             return result?.error ? { data: [] } : result || { data: [] };
           } catch {
             return { data: [] };
           }
         })(),
       ]);
-      for (const row of receiptResult.data || []) myReceipts.add(row.group_id);
+      for (const row of receiptResult.data || []) {
+        if (!receipts.has(row.group_id)) receipts.set(row.group_id, []);
+        receipts.get(row.group_id).push(row.user_id);
+      }
+      currentUserId = userId;
       // Payouts to me as an owner (RLS returns only mine); none before migration 20261120120000.
       try {
         const payoutResult = await client.from("group_payouts").select("group_id,net_satang,paid_at,note,slip_path").eq("owner_id", userId).order("paid_at", { ascending: false });
@@ -205,7 +210,8 @@ export async function loadSupabaseGroups(client = supabase) {
     groups: bundles.map((bundle) => ({
       ...bundle.group,
       paymentReport: paymentReportsByGroup.get(bundle.group.id) || null,
-      myReceipt: myReceipts.has(bundle.group.id),
+      receipts: receipts.get(bundle.group.id) || [],
+      myReceipt: Boolean(receipts.get(bundle.group.id)?.includes(currentUserId)),
       payoutsReceived: myPayouts.get(bundle.group.id) || [],
       cycleHistory: cycleHistory.get(bundle.group.id) || [],
       shipments: shipments.get(bundle.group.id) || {},

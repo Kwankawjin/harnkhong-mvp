@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { receiptState, receiptDone, autoReceiptAt, autoReceiptDaysLeft, AUTO_RECEIPT_DAYS } from "../src/domain.js";
+import { receiptState, receiptDone, everyoneReceived, autoReceiptAt, autoReceiptDaysLeft, AUTO_RECEIPT_DAYS } from "../src/domain.js";
 
 const shippedAt = "2026-11-01T10:00:00.000Z";
 const at = (days) => new Date(new Date(shippedAt).getTime() + days * 86_400_000);
@@ -32,4 +32,24 @@ test("แอดมินตัดสิน: ปล่อยเงินให้
   assert.equal(receiptState({ shippedAt, dispute: { status: "refunded" }, now: at(30) }), "refunded");
   assert.equal(receiptDone("refunded"), false);
   assert.equal(receiptState({ received: true, dispute: { status: "open" } }), "received");
+});
+
+test("หัวกลุ่มปิดกลุ่มได้เมื่อทุกคนยืนยันรับของ ไม่ต้องรอแอดมินโอนเงิน", () => {
+  const g = { ownerId: "o", members: ["o", "a", "b"], memberSlips: { a: "verified", b: "verified" }, receipts: ["a"] };
+  assert.equal(everyoneReceived(g), false);
+  assert.equal(everyoneReceived({ ...g, receipts: ["a", "b"] }), true);
+  // 7 days after shipping counts as received; an open problem report does not.
+  const shipped = { ...g, shipments: { one: { at: shippedAt } } };
+  assert.equal(everyoneReceived(shipped, at(6)), false);
+  assert.equal(everyoneReceived(shipped, at(7)), true);
+  assert.equal(everyoneReceived({ ...shipped, disputes: [{ cycle: "one", user_id: "b", status: "open" }] }, at(30)), false);
+  assert.equal(everyoneReceived({ ...g, disputes: [{ cycle: "one", user_id: "b", status: "refunded" }] }), true);
+});
+
+test("ยังมีคนไม่จ่าย ปิดกลุ่มไม่ได้ ยกเว้นคนที่ไม่รับของตอนนัดรับ", () => {
+  const g = { ownerId: "o", members: ["o", "a", "b"], memberSlips: { a: "verified" }, receipts: ["a"] };
+  assert.equal(everyoneReceived(g), false);
+  assert.equal(everyoneReceived({ ...g, meetAnswers: { b: { state: "declined" } } }), true);
+  assert.equal(everyoneReceived({ ...g, memberSlips: { a: "verified", b: "reported" }, meetAnswers: { b: { state: "declined" } } }), false);
+  assert.equal(everyoneReceived({ ownerId: "o", members: ["o"] }), false);
 });
