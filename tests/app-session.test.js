@@ -186,3 +186,17 @@ test("modal login completes a saved return route; ordinary session refresh does 
   await c.refreshSupabaseGroups();
   assert.deepEqual(finished, ["A"]);
 });
+
+test("an invite link never replaces the full group of someone who is already in", async () => {
+  const { context: c, requests } = app();
+  c.location = { pathname: "/groups/g1", search: "?invite=tok" };
+  c.resolveSupabaseInvite = async () => ({ group: { id: "g1", short: true }, names: {} });
+  requests.push(Promise.resolve({ ...snapshot("g1"), groups: [{ id: "g1", cycles: [{ number: 1 }] }] }));
+  await c.syncSupabaseSession(session("A"));
+  assert.equal(c.state.groups.length, 1);
+  assert.equal(c.state.groups[0].cycles.length, 1);
+  // Someone who cannot load the group yet still gets it from the invite.
+  requests.push(Promise.resolve(snapshot("other")));
+  await c.refreshSupabaseGroups();
+  assert.equal(c.state.groups.find((g) => g.id === "g1").short, true);
+});

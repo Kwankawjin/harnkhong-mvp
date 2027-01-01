@@ -8834,7 +8834,9 @@ async function fetchSupabaseState(authUser) {
     loadError.authenticatedUser = user;
     throw loadError;
   }
-  if (authUser && inviteToken && routeGroup) {
+  // An invite only fills in a group this account cannot load yet. Its short copy has no rounds,
+  // payments or shipping, so it must never replace the full group of someone who is already in.
+  if (authUser && inviteToken && routeGroup && !snapshot.groups.some((g) => g.id === routeGroup)) {
     try {
       const invite = await resolveSupabaseInvite(
         routeGroup,
@@ -8844,7 +8846,7 @@ async function fetchSupabaseState(authUser) {
       if (invite) {
         snapshot.groups = [
           invite.group,
-          ...snapshot.groups.filter((group) => group.id !== invite.group.id),
+          ...snapshot.groups,
         ];
         Object.assign(snapshot.names, invite.names);
       }
