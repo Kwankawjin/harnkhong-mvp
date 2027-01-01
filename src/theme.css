@@ -3190,3 +3190,27 @@ body.has-test-banner {
     max-width: 80%;
   }
 }
+
+/* Group page: one card, four steps. */
+.group-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
+.group-steps li { display: grid; justify-items: center; align-content: start; gap: 6px; color: var(--muted, #64748b); font-size: 0.78rem; line-height: 1.35; text-align: center; }
+.group-steps i { display: grid; place-items: center; width: 28px; height: 28px; border: 1.5px solid currentColor; border-radius: 50%; font-style: normal; font-weight: 600; }
+.group-steps .is-current { color: var(--blue); font-weight: 600; }
+.group-steps .is-current i { border-color: var(--blue); background: var(--blue); color: #fff; }
+.group-steps .is-done { color: #15803d; }
+:root .summary-card.steps-card .summary-actions strong { font-size: 1rem; line-height: 1.45; letter-spacing: 0; }
+.slip-step { display: grid; gap: 14px; }
+.slip-qr { display: grid; justify-items: center; gap: 8px; margin: 0; text-align: center; }
+.slip-qr figcaption { font-weight: 600; }
+.slip-address { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 0.86rem; line-height: 1.5; }
+.slip-address svg { flex: none; margin-top: 2px; }
+.slip-address.is-missing { align-items: center; min-height: 44px; color: var(--blue); font-weight: 600; }
+.slip-photo { position: relative; display: grid; justify-items: center; gap: 8px; padding: 16px; border: 1px dashed var(--line, #94a3b8); border-radius: 12px; cursor: pointer; text-align: center; }
+.slip-photo:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.slip-photo span { display: flex; align-items: center; gap: 8px; color: var(--blue); font-weight: 600; }
+.slip-photo em { font-style: normal; }
+.slip-photo small:empty, .slip-photo img[hidden] { display: none; }
+.slip-photo img { width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain; }
+.slip-photo input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; }
+.steps-breakdown { margin-bottom: 12px; }
+.steps-breakdown summary { display: flex; align-items: center; min-height: 44px; color: var(--blue); font-weight: 600; cursor: pointer; }

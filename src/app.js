@@ -2277,12 +2277,6 @@ function joinEstimate(g, units = 1) {
   const count = Math.min(g.capacity, g.members.length + 1);
   return Math.ceil(totalCost(g.costs, count) / count);
 }
-function paymentSlipForm(id, revision) {
-  const localNow = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString().slice(0, 16);
-  return `<div class="group-payment-proof-fields"><label>${t("แนบสลิปโอนเงิน")}<input type="file" accept="image/jpeg,image/png,image/webp" data-payment-slip-input required/><small data-payment-slip-status>${t("ยังไม่ได้เลือกสลิป (ไม่เกิน 8 MB)")}</small></label><label>${t("วันที่และเวลาที่โอนจริง")}<input type="datetime-local" data-payment-transfer-time value="${localNow}" required/></label><button class="button primary full" type="button" data-action="report-group-payment" data-slip-submit data-id="${escape(id)}" data-revision="${Number(revision)}" disabled>${t("แนบสลิปแล้วแจ้งแอดมิน")}</button></div>`;
-}
-
 const cycleStatusLabel = {
   awaiting_confirmation: "รอยืนยันยอดรอบนี้",
   confirmed: "ยืนยันครบแล้ว รอชำระ",
@@ -2505,7 +2499,6 @@ function groupPage(id) {
   const remaining = openUnits(g);
   const estimateCount = g.members.length + (isMember || full ? 0 : 1);
   const estimate = seatMode ? joinEstimate(g) : Math.ceil(totalCost(g.costs, estimateCount) / estimateCount);
-  const fullEstimate = seatMode ? estimate : Math.ceil(totalCost(g.costs, g.capacity) / g.capacity);
   const allMembersApproved = full && g.members.every((memberId) => g.approvals[memberId] === g.revision);
   const cycle = monthly ? currentCycle(g) : null;
   const status = monthly
@@ -2523,62 +2516,18 @@ function groupPage(id) {
           : t("รอสมาชิกยืนยันยอด");
   const paymentReport = g.paymentReport;
   const hasCurrentPaymentReport = paymentReport && Number(paymentReport.revision) === Number(g.revision);
-  const hasVisiblePaymentReport = hasCurrentPaymentReport && ["reported", "verified"].includes(paymentReport.status);
-  const paymentStatusState = hasCurrentPaymentReport
-    ? paymentReport.status
-    : !supabaseConfigured
-      ? "demo"
-      : !isMember
-        ? "not-member"
-        : locked
-          ? "closed"
-          : !approved
-            ? "approval-needed"
-            : "awaiting-report";
-  const paymentStatusCopy = {
-    reported: ["แจ้งโอนแล้ว รอแอดมินตรวจยอด", "ระบบส่งรายการให้แอดมินตรวจสอบยอดเงินจริงแล้ว", "กำลังรอตรวจสอบ"],
-    verified: ["ตรวจยอดแล้ว", "แอดมินตรวจสอบยอดโอนของคุณแล้ว", "ยืนยันรับเงินแล้ว"],
-    rejected: ["ยอดโอนไม่ตรง กรุณาโอนใหม่", paymentReport?.rejection_note ? `${paymentReport.rejection_note} กรุณาโอนยอดให้ถูกต้องอีกครั้งและแนบสลิปใหม่` : "แอดมินปฏิเสธรายการนี้ กรุณาโอนยอดให้ถูกต้องอีกครั้งและแนบสลิปใหม่เพื่อให้ตรวจสอบ", "ต้องโอนใหม่และแจ้งอีกครั้ง"],
-    demo: ["ระบบชำระเงินจริงยังไม่พร้อม", "หน้าจอนี้แสดงข้อมูลเดโม ยังไม่มีการตรวจรับเงินจริง", "โหมดเดโม"],
-    "not-member": ["ยังไม่ได้เข้าร่วมกลุ่ม", "เข้าร่วมและยืนยันยอดส่วนแบ่งก่อน จึงจะแจ้งชำระเงินได้", "ชำระเงินได้หลังเข้าร่วมกลุ่ม"],
-    closed: ["กลุ่มปิดแล้ว", "กลุ่มนี้ปิดรับสมาชิกและการชำระเงินแล้ว", "ปิดรับชำระเงิน"],
-    "approval-needed": ["รอยืนยันยอดส่วนแบ่ง", "ยืนยันยอดรอบปัจจุบันก่อน แล้วจึงแจ้งโอนให้แอดมินตรวจได้", "ยังไม่ได้แจ้งโอน"],
-    "awaiting-report": ["ยังไม่ได้แจ้งโอน", "หากโอนแล้ว กดแจ้งโอนเพื่อให้แอดมินตรวจยอดเงินจริง", "รอแจ้งโอน"],
-  }[paymentStatusState];
-  const paymentStatusAmount = hasCurrentPaymentReport
-    ? paymentReport.amount_satang
-    : isMember
-      ? alloc[me]
-      : estimate;
-  const earlyPaymentReportPanel = !ownerSeat && isMember && supabaseConfigured && approved && !adminApproved && !hasVisiblePaymentReport
-    ? hasCurrentPaymentReport
-      && paymentReport.status !== "rejected"
-      ? `<section class="group-payment-panel" aria-labelledby="group-payment-heading"><div><span class="chip">${t("ชำระเงิน")}</span><h2 id="group-payment-heading">${paymentReport.status === "verified" ? t("ตรวจยอดแล้ว") : t("แจ้งโอนแล้ว รอแอดมินตรวจยอด")}</h2><p>${paymentReport.status === "verified" ? t("แอดมินตรวจสอบยอดโอนของคุณแล้ว") : t("ระบบส่งรายการให้แอดมินตรวจสอบยอดเงินจริงแล้ว")}</p></div><div class="group-payment-reported"><strong>${money(paymentReport.amount_satang)}</strong><span>${paymentReport.status === "verified" ? t("ยืนยันรับเงินแล้ว") : t("กำลังรอตรวจสอบ")}</span></div></section>`
-      : `<section class="group-payment-panel" aria-labelledby="group-payment-heading"><div><span class="chip">${t("ชำระเงิน")}</span><h2 id="group-payment-heading">${paymentReport?.status === "rejected" ? t("ยอดโอนไม่ตรง กรุณาโอนใหม่") : t("โอนแล้วใช่ไหม?")}</h2><p>${paymentReport?.status === "rejected" ? t("แอดมินปฏิเสธรายการนี้ กรุณาโอนยอดที่ถูกต้องอีกครั้ง แล้วแนบสลิปใหม่เพื่อให้ตรวจสอบ") : t("ถ้าคุณโอนยอดส่วนนี้แล้ว แจ้งแอดมินให้ตรวจรายการเงินเข้าได้เลย")}</p></div>${paymentSlipForm(id, g.revision)}</section>`
-    : "";
   // Finished paying (demo: the group is confirmed): suggest other groups to join next.
   const paidUp = isMember && !isOwner && (supabaseConfigured ? paymentReport?.status === "verified" : allApproved(g));
   // My part is over: I have the goods (or the group was closed). Demo: the group is confirmed.
   const myPartDone = paidUp && (Boolean(g.closedAt) || (supabaseConfigured ? receiptDone(receiptState({ received: g.myReceipt, shippedAt: groupShipment(g), dispute: myDispute(g) })) : true));
-  const groupPaymentSection = !ownerSeat && isMember && supabaseConfigured && full && allApproved(g) && Number(alloc[me]) > 0
-    ? hasVisiblePaymentReport
-      ? ""
-      : `<section class="group-payment-panel" aria-labelledby="group-payment-heading"><div><span class="chip">${t("ชำระเงิน")}</span><h2 id="group-payment-heading">${paymentReport?.status === "rejected" ? t("ยอดโอนไม่ตรง กรุณาโอนใหม่") : t("โอนเงินเข้าบัญชี")}</h2><p>${paymentReport?.status === "rejected" ? t("แอดมินปฏิเสธรายการนี้ กรุณาโอนยอดที่ถูกต้องอีกครั้ง แล้วแนบสลิปใหม่เพื่อให้ตรวจสอบ") : t("สแกน QR บัญชีธนาคาร แล้วกดแจ้งโอนหลังโอนเงินจริง เพื่อให้แอดมินตรวจยอด")}</p></div><div class="group-payment-transfer"><div class="bank-payment-qr-frame"><img src="${BANK_PAYMENT_QR_SRC}" alt="${t("QR สำหรับโอนเงินเข้าบัญชี")}"/></div><div><small>${t("ชื่อบัญชีรับโอน")}</small><strong>${BANK_PAYMENT_RECIPIENT}</strong><small>${t("ยอดที่ต้องโอน")}</small><b>${money(alloc[me])}</b>${dueNotice(g)}${paymentReport?.status === "rejected" && paymentReport.rejection_note ? `<p class="group-payment-rejection">${escape(paymentReport.rejection_note)}</p>` : ""}${paymentSlipForm(id, g.revision)}</div></div></section>`
-    : "";
   const actions = `
-    ${!isMember && !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : ""}
-    ${isMember && !approved && !locked ? ownerSeat ? `<button class="button primary full summary-action-btn" data-action="approve-owner" data-id="${id}" data-revision="${g.revision}"><span>${t("ยืนยันยอดกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : `<button class="button primary full summary-action-btn" data-action="approve" data-id="${id}" data-revision="${g.revision}"><span>${t("ยืนยันยอด {amount}", { amount: money(alloc[me]) })}</span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
-    ${isMember && approved && !adminApproved ? `<div class="warning summary-warning"><span class="warning-icon">${icon("clock", 18)}</span><span>${full && allMembersApproved ? t("รอแอดมินอนุมัติยอดกลุ่ม") : t("คุณยืนยันยอดแล้ว รอสมาชิกครบ")}</span></div>` : ""}
-    ${isMember && approved && adminApproved ? `<div class="success-line">${icon("check", 18)} ${t("คุณยืนยันยอดรอบนี้แล้ว")}</div>` : ""}
-    ${seatMode && !isOwner && paymentReport?.status === "verified" ? receiptPanel({ state: receiptState({ received: g.myReceipt, shippedAt: groupShipment(g), dispute: myDispute(g) }), shippedAt: groupShipment(g), dispute: myDispute(g), confirmAction: "confirm-receipt", attrs: `data-id="${id}"`, shipLabel: "ผู้จัดกลุ่มแจ้งส่งของแล้ว" }) : ""}
     ${isMember && !inHistory(g) ? a(`/groups/${id}/chat`, `<span class="summary-btn-left">${icon("chat", 19)} <span>${t("แชทกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button outline full summary-action-btn") : ""}
-    ${isMember && !isOwner && !locked ? `<button class="button danger-soft full summary-action-btn" data-action="leave" data-id="${id}"><span class="summary-btn-left">${icon("back", 19)} <span>${t("ออกจากกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
+    ${isMember && !isOwner && !locked && !(hasCurrentPaymentReport && ["reported", "verified"].includes(paymentReport.status)) ? `<button class="button subtle full summary-action-btn" data-action="leave" data-id="${id}"><span class="summary-btn-left">${icon("back", 19)} <span>${t("ออกจากกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${isOwner && !locked ? `<button class="button outline full summary-action-btn" data-action="edit-group" data-id="${id}"><span class="summary-btn-left">${icon("edit", 19)} <span>${t("แก้ไขกลุ่ม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${isOwner && !locked ? `<button class="button outline full summary-action-btn" data-action="copy-link" data-id="${id}"><span class="summary-btn-left">${icon("link", 18)} <span>${t("คัดลอกลิงก์เชิญ")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${isOwner && !locked && !g.closedAt && g.members.length <= 1 ? `<button class="button danger-soft full summary-action-btn" data-action="open-delete-group" data-id="${id}"><span class="summary-btn-left">${icon("trash", 18)} <span>${t("ลบห้อง")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>` : ""}
     ${locked ? `<div class="summary-info-box"><span class="info-icon">${icon("info", 22)}</span><span class="info-divider"></span><span>${t("กลุ่มถูกล็อกตามยอดคำสั่งซื้อเดโมแล้ว")}</span></div>` : ""}
     ${isMember && !supabaseConfigured ? a(`/orders/${id}`, `<span class="summary-btn-left">${icon("calc", 19)} <span>${t("ดูสรุปคำสั่งซื้อเดโม")}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button subtle full summary-action-btn") : ""}
-    ${isMember && supabaseConfigured && !full ? `<div class="summary-info-box"><span class="info-icon">${icon("info", 22)}</span><span class="info-divider"></span><span>${t("ยืนยันยอดส่วนแบ่งก่อน เมื่อโอนเงินจริงแล้วแจ้งแอดมินตรวจได้ ส่วนสรุปคำสั่งซื้อรอสมาชิกครบ")}</span></div>` : ""}
   `;
   if (monthly) {
     const view = monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate });
@@ -2587,25 +2536,80 @@ function groupPage(id) {
       summaryCard: view.summary, paymentSection: "", paymentStatusCard: view.panel, alloc, me, adminApproved });
   }
   const summaryCard = ownerSeat
-    ? payoutCard({
-        split: true,
-        heading: t("ยอดของคุณในกลุ่มนี้"),
-        heroLabel: t("คุณจะได้รับเมื่อสมาชิกโอนครบ"),
-        net: payout.net,
+    ? ownerStepsCard(g, p, id, {
+        full, locked, remaining, approved, net: payout.net, actions,
         rows: [
           { icon: "users", label: units ? t("สมาชิกโอนรวม ({count} ส่วน)", { count: g.capacity - unitsOf(g, g.ownerId) }) : t("สมาชิกโอนรวม ({count} ที่นั่ง)", { count: g.capacity - 1 }), value: money(payout.gross) },
           { icon: "percent", label: myFeeWaiverUntil() ? t("ค่าคอม 2% (ยกเว้นด้วยโค้ดพิเศษ)") : t("ค่าคอมมิชชั่น (2%)"), value: `−${money(payout.commission)}`, tone: "is-minus" },
           { icon: "wallet", label: t("ยอดสุทธิที่ได้รับ"), value: money(payout.net), tone: "is-total" },
           ...(units && !unitsOf(g, g.ownerId) ? [] : [{ icon: "tag", label: t("ส่วนของคุณเอง (ไม่ต้องโอน)"), value: money(ownSeatShare) }]),
         ],
-        step: (g.payoutsReceived || []).length ? 3 : full && allApproved(g) ? 1 : 0,
-        extra: `${supabaseConfigured && full && !g.closedAt ? ownerShipPanel({ shippedAt: groupShipment(g), openDisputes: openDisputeCount(g), shipAction: "mark-shipped", attrs: `data-id="${id}"` }) : ""}${payoutsReceivedList(g)}${g.closedAt || (full && allApproved(g) && (!supabaseConfigured || (g.payoutsReceived || []).length)) ? closeGroupBox(g) : ""}`,
-        actions: `<div class="payout-actions">${actions}</div>`,
       })
-    : `<div class="summary-card"><small>${isMember ? t("ยอดที่คุณต้องยืนยัน") : full || locked ? t("ประมาณต่อคนปัจจุบัน") : t("ยอดประมาณเมื่อเข้าร่วม")}</small><strong>${money(isMember ? alloc[me] : estimate)}</strong>${units ? `<div class="summary-future-price"><span>${isMember ? t("ส่วนของคุณ") : t("ราคาต่อ 1 ส่วน")}</span><b>${isMember ? unitsLabel(g, me) : money(estimate)}</b></div>` : !full ? `<div class="summary-future-price"><span>${t("เมื่อครบ {count} คน", { count: g.capacity })}</span><b>${money(fullEstimate)} <small>${t("/คน")}</small></b></div>` : ""}<p>${isMember ? t("ยอดรอบที่ {revision}", { revision: g.revision }) + (approved ? adminApproved ? t(" · คุณยืนยันแล้ว") : full && allMembersApproved ? t(" · รอแอดมินอนุมัติยอดกลุ่ม") : t(" · คุณยืนยันแล้ว รอสมาชิกครบ") : t(" · กรุณาตรวจสอบก่อนยืนยัน")) : full || locked ? t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") : t("ยอดจะคำนวณใหม่เมื่อคุณเข้าร่วม และสมาชิกทุกคนต้องยืนยันอีกครั้ง")}</p>${actions}${!full ? `<p class="warning summary-warning"><span class="warning-icon">${icon("alert-circle", 20)}</span><span>${t("ยังสั่งซื้อไม่ได้จนกว่าสมาชิกจะครบและยืนยันยอดทุกคน")}</span></p>` : !allApproved(g) && !approved ? `<p class="warning summary-warning"><span class="warning-icon">${icon("alert-circle", 20)}</span><span>${allMembersApproved ? t("รอแอดมินอนุมัติยอดกลุ่ม") : t("รอสมาชิกทุกคนยืนยันยอดรอบล่าสุด")}</span></p>` : ""}</div>`;
-  const paymentStatusCard = ownerSeat ? "" : `<section class="group-payment-panel group-payment-status-card is-${paymentStatusState}" aria-labelledby="payment-status-heading"><span class="chip">${t("ชำระเงิน")}</span><h2 id="payment-status-heading">${t(paymentStatusCopy[0])}</h2><p>${escape(t(paymentStatusCopy[1]))}</p><strong>${money(paymentStatusAmount)}</strong><span>${t(paymentStatusCopy[2])}</span></section>`;
+    : memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount: isMember ? alloc[me] : estimate, report: hasCurrentPaymentReport ? paymentReport : null, actions });
   return groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategories, status, full, remaining, isMember, isOwner, locked, costs, sum, seatMode, monthly,
-    summaryCard, paymentSection: (earlyPaymentReportPanel || groupPaymentSection) + (paidUp ? recommendSection(g) + (myPartDone ? `<div class="finished-member">${softBox({ tone: "green", icon: "check", title: g.closedAt ? t("กลุ่มนี้ปิดแล้ว") : t("ส่วนของคุณเสร็จเรียบร้อย"), note: t("ซ่อนกลุ่มนี้จากรายการของคุณได้ ข้อมูลยังดูได้ในประวัติ"), action: hideGroupButton(g) })}</div>` : "") : ""), paymentStatusCard, alloc, me, adminApproved });
+    summaryCard, paymentSection: (paidUp ? recommendSection(g) + (myPartDone ? `<div class="finished-member">${softBox({ tone: "green", icon: "check", title: g.closedAt ? t("กลุ่มนี้ปิดแล้ว") : t("ส่วนของคุณเสร็จเรียบร้อย"), note: t("ซ่อนกลุ่มนี้จากรายการของคุณได้ ข้อมูลยังดูได้ในประวัติ"), action: hideGroupButton(g) })}</div>` : "") : ""), paymentStatusCard: "", alloc, me, adminApproved });
+}
+/** The slip picked on the group page, kept here because a background refresh redraws the page. */
+let slipDraft = null;
+const draftSlip = (id, revision) => slipDraft?.key === `${state.user?.id}:${id}:${revision}` ? slipDraft : null;
+const stepButton = (label, attrs, kind = "primary") => `<button type="button" class="button ${kind} full summary-action-btn" ${attrs}><span>${label}</span></button>`;
+const groupStepBar = (labels, at) => `<ol class="group-steps">${labels.map((label, i) => `<li class="${i + 1 < at ? "is-done" : i + 1 === at ? "is-current" : ""}"${i + 1 === at ? ' aria-current="step"' : ""}><i>${i + 1 < at ? "✓" : i + 1}</i><span>${label}</span></li>`).join("")}</ol>`;
+const groupStepLabels = (g, p) => {
+  const method = (g.details || g).deliveryMethod;
+  const handover = p?.productDetails?.type === "digital" || method === "digital" ? t("ส่งมอบ") : method === "ship_separately" ? t("ส่งของ") : t("นัดรับ");
+  return [t("เข้าร่วม"), t("แนบสลิป"), handover, t("ได้ของแล้ว")];
+};
+/** QR, slip, confirm. The same account and the same admin review as before. */
+function slipStep(g, id, amount, rejected) {
+  const draft = draftSlip(id, g.revision), addr = state.user?.address;
+  const shipTo = (g.details || g).deliveryMethod !== "ship_separately" ? "" : addr?.houseNo
+    ? `<p class="slip-address">${icon("map-pin", 17)}<span>${t("ส่งไปที่")} ${[addr.houseNo, addr.road, addr.subdistrict, addr.district, addr.province, addr.postalCode].filter(Boolean).map(escape).join(" ")}</span></p>`
+    : a("/profile", `${icon("map-pin", 17)}<span>${t("เพิ่มที่อยู่จัดส่งก่อน")}</span>`, "slip-address is-missing");
+  return `${rejected ? softBox({ tone: "amber", icon: "alert-circle", title: t("ยอดโอนไม่ตรง กรุณาโอนใหม่"), note: rejected.rejection_note ? escape(rejected.rejection_note) : "" }) : ""}<div class="slip-step">
+    <figure class="slip-qr"><figcaption>${t("สแกนจ่าย")} ${money(amount)}</figcaption><div class="bank-payment-qr-frame"><img src="${BANK_PAYMENT_QR_SRC}" alt="${t("QR สำหรับโอนเงินเข้าบัญชี")}"/></div><small>${t("ชื่อบัญชีรับโอน")} <b>${BANK_PAYMENT_RECIPIENT}</b></small></figure>${shipTo}
+    ${supabaseConfigured ? `<label class="slip-photo"><img data-slip-preview src="${draft ? escape(draft.url) : "data:,"}" alt="${t("สลิปโอนเงิน")}" ${draft ? "" : "hidden"}/><span>${icon("plus", 20)}<em data-slip-label>${draft ? t("เปลี่ยนสลิป") : t("แนบสลิป")}</em></span><small data-payment-slip-status></small><input type="file" accept="image/jpeg,image/png,image/webp" data-payment-slip-input data-slip-key="${escape(`${state.user.id}:${id}:${g.revision}`)}"/></label>` : ""}
+    ${stepButton(t("ยืนยันการโอน"), `data-action="confirm-share-amount" data-slip-submit data-id="${escape(id)}" data-revision="${Number(g.revision)}" ${supabaseConfigured && !draft ? "disabled" : ""}`)}</div>`;
+}
+/** After the slip passed: wait for the item, then confirm it. Rare states keep the full receipt panel. */
+function receiptStep(g, id) {
+  const shippedAt = groupShipment(g), dispute = myDispute(g), rs = receiptState({ received: g.myReceipt, shippedAt, dispute }), attrs = `data-id="${escape(id)}"`;
+  if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return receiptPanel({ state: rs, shippedAt, dispute, confirmAction: "confirm-receipt", attrs, shipLabel: "ผู้จัดกลุ่มแจ้งส่งของแล้ว" });
+  return `${shippedAt
+    ? softBox({ title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
+    : softBox({ tone: "green", icon: "check", title: ["pickup", "ship_to_owner"].includes((g.details || g).deliveryMethod) ? t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ") : t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" ${attrs}`, shippedAt ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
+}
+/** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
+function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
+  const waiting = softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: t("ครบแล้วค่อยโอน") });
+  const me = state.user?.id, approved = g.approvals[me] === g.revision, rejected = report?.status === "rejected" ? report : null;
+  let at = 1, body = "";
+  if (!isMember) body = !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : softBox({ title: t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") });
+  else if (report?.status === "verified") {
+    const received = seatMode && !isOwner && receiptDone(receiptState({ received: g.myReceipt, shippedAt: groupShipment(g), dispute: myDispute(g) }));
+    at = received ? 5 : groupShipment(g) ? 4 : 3;
+    body = seatMode && !isOwner ? receiptStep(g, id) : softBox({ tone: "green", icon: "check", title: t("สลิปผ่านแล้ว") });
+  } else if (report?.status === "reported") {
+    at = 2;
+    body = softBox({ icon: "clock", title: t("กำลังตรวจสลิป"), note: t("แอดมินตรวจแล้วจะแจ้งเตือนคุณ") });
+  } else if (g.closedAt || locked) body = softBox({ title: t("กลุ่มปิดแล้ว") });
+  else if (!full) body = waiting;
+  else if (!supabaseConfigured && approved) { at = 3; body = softBox({ tone: "green", icon: "check", title: t("คุณยืนยันยอดรอบนี้แล้ว") }); }
+  else if (amount > 0) { at = 2; body = dueNotice(g) + slipStep(g, id, amount, rejected); }
+  return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${isMember ? t("ยอดของคุณ") : t("ยอดต่อคน")}</small><strong>${money(amount)}</strong>${unitMode(g) && isMember ? `<p>${unitsLabel(g, me)}</p>` : ""}<div class="summary-actions">${body}${actions}</div></div>`;
+}
+/** Owner of a seat-priced group: wait for members, confirm the totals, ship, get paid. */
+function ownerStepsCard(g, p, id, { full, locked, remaining, approved, net, rows, actions }) {
+  const shippedAt = groupShipment(g), paidOut = (g.payoutsReceived || []).length > 0;
+  const at = paidOut ? 5 : shippedAt ? 4 : full ? 2 : 1; // owners cannot see slip results, so step 2 stays current until they ship
+  const body = !full && !g.closedAt && !locked
+    ? softBox({ title: unitMode(g) ? t("รออีก {count} ส่วน", { count: remaining }) : t("รออีก {count} คน", { count: remaining }), note: t("ครบแล้วสมาชิกจะโอนและแนบสลิป") })
+    : full && !approved && !locked && !g.closedAt
+      ? softBox({ title: t("สมาชิกครบแล้ว"), note: t("ยืนยันยอดเพื่อเริ่มกลุ่ม คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดกลุ่ม"), `data-action="approve-owner" data-id="${escape(id)}" data-revision="${g.revision}"`)
+      : "";
+  const ship = supabaseConfigured && full && approved && !g.closedAt ? (shippedAt ? "" : softBox({ title: t("รอสลิปผ่านก่อนส่งของ"), note: t("ส่งแล้วกดปุ่มด้านล่าง") })) + ownerShipPanel({ shippedAt, openDisputes: openDisputeCount(g), shipAction: "mark-shipped", attrs: `data-id="${escape(id)}"` }) : "";
+  const close = g.closedAt || (full && allApproved(g) && (!supabaseConfigured || paidOut)) ? closeGroupBox(g) : "";
+  const account = myPayoutAccount() ? "" : a("/profile#payout-account", `<span class="payout-warn-icon">${icon("alert-circle", 26)}</span><span><b>${t("ยังไม่มีบัญชีรับเงิน")}</b><small>${t("เพิ่มบัญชีเพื่อรับโอนเงินจากกลุ่ม")}</small></span>${icon("chevron", 20)}`, "payout-warning");
+  return `<div class="summary-card steps-card">${groupStepBar(groupStepLabels(g, p), at)}<small>${t("คุณจะได้รับเมื่อสมาชิกได้ของ")}</small><strong>${money(net)}</strong><details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map((row) => `<div class="${row.tone || ""}"><dt>${icon(row.icon, 20)}<span>${row.label}</span></dt><dd>${row.value}</dd></div>`).join("")}</dl></details><div class="summary-actions">${account}${body}${ship}${payoutsReceivedList(g)}${close}${actions}</div></div>`;
 }
 function groupPageLayout({ g, p, id, groupDetails, groupCategory, groupCategories, status, full, remaining, isMember, isOwner, locked, costs, sum, seatMode, monthly, summaryCard, paymentSection, paymentStatusCard, alloc, me, adminApproved }) {
   const monthlyCycle = monthly ? currentCycle(g) : null;
@@ -3190,7 +3194,7 @@ function createPage() {
     <section class="create-step-panel" data-create-step-panel="2" ${createGroupStep===2?"":"hidden"}>
       <div class="create-form-section"><h2>${icon("users",20)} ${t("ตั้งค่ากลุ่ม")}</h2><label>${t("ชื่อกลุ่ม")} <b>*</b><input name="name" maxlength="70" required placeholder="${t("เช่น หารค่าสมัครกับเพื่อน")}"/></label><div data-kind-field="split"><div class="form-grid"><label>${t("สมาชิกขั้นต่ำ")} <b>*</b><input name="minimumMembers" type="number" min="2" max="6" placeholder="${t("เช่น 3")}" required/></label><label>${t("สมาชิกสูงสุด")} <b>*</b><input name="capacity" type="number" min="2" max="6" placeholder="${t("เช่น 4")}" required/></label></div><fieldset class="visibility-picker billing-picker"><legend>${t("รูปแบบการจ่าย")} <b>*</b></legend><label><input type="radio" name="billing" value="one_time" checked/><span>${t("รอบเดียวจบ")}</span></label><label><input type="radio" name="billing" value="monthly"/><span>${t("จ่ายรายเดือน")}</span></label><small>${t("รายเดือน: ยอดต่อที่นั่งคงที่ทุกเดือน ทุกคนยืนยันเดือนละครั้ง")}</small></fieldset><label data-billing-field="one_time">${t("วันปิดรับสมาชิก")} <b>*</b><input name="closesAt" type="date" min="${groupDateMin}" required/></label><fieldset class="payday-picker" data-billing-field="monthly" hidden><legend>${t("จ่ายทุกวันที่")} <b>*</b></legend>${payDayGrid(null, true)}<small>${t("สมาชิกต้องจ่ายภายในวันนี้ของทุกเดือน ระบบเตือนล่วงหน้า 1 วัน (เลือกได้ 1–28 เพราะบางเดือนไม่มีวันที่ 29–31)")}</small></fieldset></div><fieldset class="visibility-picker"><legend>${t("การมองเห็นกลุ่ม")}</legend>${[["public","สาธารณะ"],["link","เฉพาะผู้มีลิงก์"],["private","ส่วนตัว"]].map(([value,label])=>`<label><input type="radio" name="visibilityMode" value="${value}" ${value==="public"?"checked":""}/><span>${t(label)}</span></label>`).join("")}</fieldset><label>${t("หมายเหตุถึงสมาชิก")} <small>${t("ไม่บังคับ")}</small><textarea name="memberNote" maxlength="500" placeholder="${t("เช่น นัดโอนภายใน 2 วันหลังครบจำนวน")}"></textarea></label></div>
       <div class="create-form-section"><h2>${icon("calc",20)} ${t("ค่าใช้จ่าย")}</h2>${SALE_ENABLED ? `<div class="form-grid" data-kind-field="sale"><label>${t("ราคาขายต่อชิ้น (บาท)")} <b>*</b><input name="salePrice" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="${t("เช่น 250")}" required/></label><label>${t("จำนวนที่มีขาย (ชิ้น)")} <b>*</b><input name="stock" type="number" inputmode="numeric" min="1" max="${MAX_STOCK}" step="1" placeholder="${t("เช่น 10")}" required/></label><label>${t("ค่าส่งต่อผู้ซื้อ 1 คน (บาท)")}<input name="saleDelivery" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"/><small>${t("ใส่ 0 ถ้าส่งฟรีหรือนัดรับ")}</small></label></div><p class="create-fee-note" data-kind-field="sale">${t("ผู้ซื้อจ่ายผ่านตัวกลาง ระบบหักค่าคอม 2% จากยอดขาย แล้วโอนให้คุณเมื่อผู้ซื้อยืนยันรับสินค้า โค้ดยกเว้นค่าคอมใช้ไม่ได้กับการขาย")}</p>` : ""}<div class="form-grid" data-kind-field="split"><label>${t("ราคาสินค้ารวม (บาท)")} <b>*</b><input name="product" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="${t("เช่น 1200")}" required/></label><label id="shipping-total-wrap">${t("ค่าจัดส่งรวม (บาท)")}<input name="shippingTotal" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"/></label></div><p class="create-fee-note" data-kind-field="split">${t("ผู้ร่วมหารจ่ายเฉพาะราคาที่นั่ง แพลตฟอร์มหักค่าคอม 2% จากเงินที่สมาชิกโอน ก่อนโอนต่อให้คุณ")}</p><div class="preview-cost" id="create-preview"></div></div>
-      <section class="create-form-section" id="physical-delivery-section"><h2>${icon("truck",20)} ${t("การรับสินค้า")}</h2><fieldset class="delivery-picker">${[["ship_to_owner","จัดส่งรวมมาที่ผู้สร้างกลุ่ม แล้วนัดรับ"],["ship_separately","จัดส่งแยกให้สมาชิกแต่ละคน"],["pickup","นัดรับด้วยตนเอง"]].map(([value,label],i)=>`<label><input type="radio" name="deliveryMethod" value="${value}" ${i===0?"checked":""}/><span>${t(label)}</span></label>`).join("")}</fieldset><label id="pickup-location-wrap" hidden>${t("สถานที่นัดรับ")} <b>*</b><input name="pickupLocation" maxlength="180" placeholder="${t("ระบุสถานที่นัดรับ")}"/></label></section>
+      <section class="create-form-section" id="physical-delivery-section"><h2>${icon("truck",20)} ${t("การรับสินค้า")}</h2><fieldset class="delivery-picker">${[["pickup","นัดรับ"],["ship_separately","จัดส่งให้สมาชิก"]].map(([value,label],i)=>`<label><input type="radio" name="deliveryMethod" value="${value}" ${i===0?"checked":""}/><span>${t(label)}</span></label>`).join("")}</fieldset><label id="pickup-location-wrap" hidden>${t("สถานที่นัดรับ")} <b>*</b><input name="pickupLocation" maxlength="180" placeholder="${t("ระบุสถานที่นัดรับ")}"/></label></section>
       <section class="create-form-section digital-handoff" id="digital-handoff-section" hidden><h2>${icon("lock",20)} ${t("การส่งมอบสิทธิ์ดิจิทัล")}</h2><p>${t("ระบุวิธีส่งมอบหลังกลุ่มยืนยันยอด")}</p><textarea name="digitalHandoff" maxlength="500" placeholder="${t("เช่น ส่งคำเชิญทางอีเมลหลังชำระเงิน")}"></textarea></section>
       <div class="create-step-actions"><button type="button" class="button outline" data-action="create-step" data-step="1">${t("ย้อนกลับ")}</button><button type="button" class="button primary" data-action="create-step" data-step="3">${t("ตรวจสอบสรุป")} ${icon("arrow",18)}</button></div>
     </section>
@@ -5991,6 +5995,23 @@ document.addEventListener("change", async (e) => {
     isGroup = input.id === "group-images",
     isAvatar = input.id === "profile-avatar",
     isListing = input.id === "listing-images";
+  if (input.matches?.("[data-payment-slip-input][data-slip-key]")) {
+    const file = input.files?.[0], step = input.closest(".slip-step"), status = step.querySelector("[data-payment-slip-status]");
+    if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
+      status.textContent = t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB");
+      return;
+    }
+    if (slipDraft) URL.revokeObjectURL(slipDraft.url);
+    slipDraft = { key: input.dataset.slipKey, file, url: URL.createObjectURL(file) };
+    const preview = step.querySelector("[data-slip-preview]");
+    preview.src = slipDraft.url;
+    preview.hidden = false;
+    step.querySelector("[data-slip-label]").textContent = t("เปลี่ยนสลิป");
+    status.textContent = "";
+    step.querySelector("[data-slip-submit]").disabled = false;
+    return;
+  }
   if (input.matches?.("[data-payment-slip-input]")) {
     const panel = input.closest(".cycle-pay, .group-payment-panel, .checkout-pay-panel"),
       submit = panel?.querySelector("[data-slip-submit]"),
@@ -6817,42 +6838,6 @@ document.addEventListener("click", async (e) => {
       }
       render();
       alertMessage(t("นำสมาชิกออกจากห้องแล้ว ยอดและการยืนยันถูกอัปเดต"));
-    } else if (action === "report-group-payment") {
-      const current = group(id),
-        revision = Number(btn.dataset.revision),
-        panel = btn.closest(".group-payment-panel"),
-        fileInput = panel?.querySelector("[data-payment-slip-input]"),
-        transferTime = panel?.querySelector("[data-payment-transfer-time]")?.value,
-        file = fileInput?.files?.[0];
-      if (!supabaseConfigured || !current || !state.user || !current.members.includes(state.user.id))
-        throw Object.assign(new Error(), { code: "orderUnauthorized" });
-      if (current.approvals[state.user.id] !== revision)
-        throw new Error(t("กรุณายืนยันยอดรอบปัจจุบันก่อนแจ้งโอน"));
-      if (Number(current.revision) !== revision)
-        throw new Error(t("ยอดส่วนแบ่งเปลี่ยนแล้ว กรุณาตรวจสอบใหม่"));
-      if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024)
-        throw new Error(t("กรุณาแนบสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 8 MB"));
-      const transferredAt = new Date(transferTime || "");
-      if (!transferTime || Number.isNaN(transferredAt.valueOf()) || transferredAt > new Date(Date.now() + 10 * 60 * 1000))
-        throw new Error(t("กรุณาระบุวันและเวลาที่โอนให้ถูกต้อง"));
-      if (!confirm(t("ยืนยันว่าโอนเงินจริงตามยอดรอบนี้แล้วใช่ไหม? แนบสลิปเพื่อส่งให้แอดมินตรวจ"))) return;
-      btn.disabled = true;
-      btn.textContent = t("กำลังอัปโหลดสลิป…");
-      const extension = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" })[file.type];
-      const slipPath = `${state.user.id}/${id}/${revision}/${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage.from("group-payment-slips").upload(slipPath, file, {
-        cacheControl: "3600", upsert: false, contentType: file.type,
-      });
-      if (uploadError) throw uploadError;
-      try {
-        await reportSupabaseGroupPayment(id, revision, slipPath, transferredAt.toISOString());
-      } catch (error) {
-        await supabase.storage.from("group-payment-slips").remove([slipPath]);
-        throw error;
-      }
-      if (!(await refreshSupabaseGroups(actionSession))) return;
-      render();
-      alertMessage(t("แจ้งโอนแล้ว แอดมินจะตรวจสอบยอดเงินจริง"));
     } else if (action === "start-cycle") {
       const current = group(id);
       if (!current || current.ownerId !== state.user?.id)
@@ -7175,12 +7160,21 @@ document.addEventListener("click", async (e) => {
       if (Number(current.revision) !== revision)
         throw new Error(t("ยอดส่วนแบ่งเปลี่ยนแล้ว กรุณาตรวจสอบใหม่"));
       // Check the slip before approving, so a bad file never leaves a half-done report.
-      const slip = slipFromPanel(btn.closest(".checkout-pay-panel"), { required: supabaseConfigured });
+      const draft = draftSlip(id, revision);
+      const slip = draft ? { file: draft.file, transferredAt: new Date() } : slipFromPanel(btn.closest(".checkout-pay-panel"), { required: supabaseConfigured });
       if (supabaseConfigured) {
+        const originalLabel = btn.innerHTML;
         btn.disabled = true;
         btn.textContent = t("กำลังส่งสลิป…");
-        if (current.approvals[state.user.id] !== revision) await approveSupabaseGroup(id, revision);
-        await reportGroupSlip(id, revision, slip.file, slip.transferredAt);
+        try {
+          if (current.approvals[state.user.id] !== revision) await approveSupabaseGroup(id, revision);
+          await reportGroupSlip(id, revision, slip.file, slip.transferredAt);
+        } catch (error) {
+          btn.disabled = false;
+          btn.innerHTML = originalLabel;
+          throw error;
+        }
+        if (draft) { URL.revokeObjectURL(draft.url); slipDraft = null; }
         if (!(await refreshSupabaseGroups(actionSession))) return;
       } else {
         const next = approve(current, state.user.id, revision);
