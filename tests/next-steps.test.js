@@ -62,7 +62,7 @@ test("กลุ่มแนะนำ: หมวดเดียวกันก่
   assert.deepEqual(picks.map((g) => g.id), ["same", "near", "lonely"]);
 });
 
-import { closeGroup, endAfterCycle, monthlyEnded, rollCycles } from "../src/billing.js";
+import { closeGroup, emptiedInLastRound, endAfterCycle, inLastRound, monthlyEnded, rollCycles } from "../src/billing.js";
 
 test("ปิดกลุ่มรอบเดียว: เจ้าของปิดได้เมื่อทุกคนยืนยันครบ คนอื่นปิดไม่ได้", () => {
   let g = createGroup({ id: "x1", listingId: "p1", name: "x", ownerId: "o", visibility: "public", capacity: 2, costs: { product: 100, delivery: 0 } });
@@ -71,6 +71,19 @@ test("ปิดกลุ่มรอบเดียว: เจ้าของป
   g = { ...g, approvals: { o: g.revision, a: g.revision } };
   assert.throws(() => closeGroup(g, "a"), { code: "ownerOnly" });
   assert.ok(closeGroup(g, "o").closedAt);
+});
+
+test("รายเดือนรอบสุดท้าย: เตะทุกคนออกแล้วปิดได้เลย ไม่ต้องรอจบรอบ", () => {
+  const g = monthly(), alone = { ...g, members: ["o"] }, mid = new Date("2026-11-10T00:00:00Z");
+  assert.equal(inLastRound(g), false);
+  assert.throws(() => closeGroup(alone, "o", mid), { code: "groupNotFinished" });
+  const last = endAfterCycle(g, "o", 1);
+  assert.equal(inLastRound(last), true);
+  assert.equal(emptiedInLastRound(last), false);
+  assert.throws(() => closeGroup(last, "o", mid), { code: "groupNotFinished" });
+  const emptied = { ...last, members: ["o"] };
+  assert.equal(emptiedInLastRound(emptied), true);
+  assert.ok(closeGroup(emptied, "o", mid).closedAt);
 });
 
 test("จบกลุ่มรายเดือน: เลือกรอบสุดท้าย ไม่เปิดรอบใหม่ ไม่มียอดรอบหน้า แล้วปิดได้เมื่อรอบจบ", () => {

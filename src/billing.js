@@ -287,6 +287,13 @@ export const monthlyEnded = (group, now = new Date()) => {
   const cycle = currentCycle(group);
   return Boolean(group.billing === "monthly" && group.lastCycle && cycle && cycle.number >= group.lastCycle && cycle.end <= iso(now).toISOString());
 };
+/** Monthly: the running cycle is the last one, so the owner may remove members and wind the group up. */
+export const inLastRound = (group) => {
+  const cycle = currentCycle(group);
+  return Boolean(group.billing === "monthly" && group.lastCycle && cycle && cycle.number >= group.lastCycle);
+};
+/** Last round and only the owner is left: the group can close without waiting for the month to end. */
+export const emptiedInLastRound = (group) => inLastRound(group) && group.members.every((id) => id === group.ownerId);
 /**
  * Demo/test version of closing: one-time groups once everyone confirmed, monthly groups once their
  * last cycle ended. The real check (everyone has the goods, the owner was paid) runs in the database.
@@ -294,7 +301,7 @@ export const monthlyEnded = (group, now = new Date()) => {
 export function closeGroup(group, actorId, now = new Date()) {
   if (group.ownerId !== actorId) fail("ownerOnly", "เฉพาะเจ้าของกลุ่มปิดกลุ่มได้");
   const done = group.billing === "monthly"
-    ? monthlyEnded(group, now)
+    ? monthlyEnded(group, now) || emptiedInLastRound(group)
     : group.members.length === group.capacity && group.members.every((id) => group.approvals?.[id] === group.revision);
   if (!done) fail("groupNotFinished", "กลุ่มยังไม่เสร็จ ปิดไม่ได้");
   return { ...group, closedAt: group.closedAt || iso(now).toISOString() };

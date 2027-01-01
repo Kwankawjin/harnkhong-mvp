@@ -199,3 +199,48 @@ do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000
 select * from r;
 
 rollback;
+
+-- 7. Monthly: empty the group in its last round, then close (needs 20270102200000_empty_group_in_last_round.sql)
+begin;
+create temp table r(step text, result text) on commit drop;
+create or replace function pg_temp.as_user(u text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); $$;
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b'),('00000000-0000-0000-0000-00000000000c'),('00000000-0000-0000-0000-00000000000d'),('00000000-0000-0000-0000-00000000000e');
+insert into public.profiles (id, display_name) values ('00000000-0000-0000-0000-00000000000e','e') on conflict do nothing;
+insert into public.groups (id, owner_id, request_id, listing_id, name, visibility, capacity, product_satang, delivery_per_member_satang, pricing_mode, status, total_satang, billing_mode, cycle_anchor)
+values ('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000c', gen_random_uuid(), 'p1', 'QA monthly', 'public', 4, 40000, 0, 'seat_v3', 'ready', 40000, 'monthly', now() - interval '1 day');
+insert into public.group_members (group_id, user_id, display_name) values ('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000c','c'), ('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000a','a'), ('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000b','b'), ('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000d','d');
+select private.open_group_cycle('11111111-0000-0000-0000-000000000007', 1);
+update public.group_cycle_members set payment_status = 'verified', confirmed_at = now(), reported_at = now(), verified_at = now(), verified_by = user_id where user_id = '00000000-0000-0000-0000-00000000000a' and cycle_id in (select id from public.group_cycles where group_id = '11111111-0000-0000-0000-000000000007');
+update public.group_cycle_members set payment_status = 'reported', confirmed_at = now(), reported_at = now() where user_id = '00000000-0000-0000-0000-00000000000b' and cycle_id in (select id from public.group_cycles where group_id = '11111111-0000-0000-0000-000000000007');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000a', gen_random_uuid()); insert into r values ('normal round: kick a who paid (want member_has_paid)','ok'); exception when others then insert into r values ('normal round: kick a who paid (want member_has_paid)', sqlerrm); end $$;
+update public.group_cycle_members set received_at = now() where user_id = '00000000-0000-0000-0000-00000000000a';
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000a', gen_random_uuid()); insert into r values ('normal round: kick a who paid and received (want member_has_paid)','ok'); exception when others then insert into r values ('normal round: kick a who paid and received (want member_has_paid)', sqlerrm); end $$;
+update public.group_cycle_members set received_at = null where user_id = '00000000-0000-0000-0000-00000000000a';
+do $$ begin perform public.end_group_after_cycle('11111111-0000-0000-0000-000000000007', 1); insert into r values ('owner sets round 1 as the last (want ok)','ok'); exception when others then insert into r values ('owner sets round 1 as the last (want ok)', sqlerrm); end $$;
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000a', gen_random_uuid()); insert into r values ('last round: kick a, paid but not received (want member_not_received)','ok'); exception when others then insert into r values ('last round: kick a, paid but not received (want member_not_received)', sqlerrm); end $$;
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000b', gen_random_uuid()); insert into r values ('last round: kick b, slip being checked (want member_slip_pending)','ok'); exception when others then insert into r values ('last round: kick b, slip being checked (want member_slip_pending)', sqlerrm); end $$;
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000d', gen_random_uuid()); insert into r values ('last round: kick d, never paid (want ok)','ok'); exception when others then insert into r values ('last round: kick d, never paid (want ok)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+do $$ begin perform public.join_group('11111111-0000-0000-0000-000000000007', gen_random_uuid()); insert into r values ('someone new joins in the last round (want group_closed)','ok'); exception when others then insert into r values ('someone new joins in the last round (want group_closed)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000b', gen_random_uuid()); insert into r values ('a kicks b (want owner_only)','ok'); exception when others then insert into r values ('a kicks b (want owner_only)', sqlerrm); end $$;
+do $$ begin perform public.confirm_cycle_receipt('11111111-0000-0000-0000-000000000007', 1); insert into r values ('a confirms (want ok)','ok'); exception when others then insert into r values ('a confirms (want ok)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000a', gen_random_uuid()); insert into r values ('last round: kick a, paid and received (want ok)','ok'); exception when others then insert into r values ('last round: kick a, paid and received (want ok)', sqlerrm); end $$;
+insert into r select 'finished: b still in (want false)', private.group_finished('11111111-0000-0000-0000-000000000007')::text;
+do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000007'); insert into r values ('close while b is in (want group_not_finished)','ok'); exception when others then insert into r values ('close while b is in (want group_not_finished)', sqlerrm); end $$;
+update public.group_cycle_members set payment_status = 'verified', confirmed_at = now(), reported_at = now(), verified_at = now(), verified_by = user_id where user_id = '00000000-0000-0000-0000-00000000000b' and cycle_id in (select id from public.group_cycles where group_id = '11111111-0000-0000-0000-000000000007');
+insert into public.group_disputes (group_id, cycle_number, user_id, reason) values ('11111111-0000-0000-0000-000000000007',1,'00000000-0000-0000-0000-00000000000b','ใช้ไม่ได้');
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000b', gen_random_uuid()); insert into r values ('last round: kick b with an open problem (want member_not_received)','ok'); exception when others then insert into r values ('last round: kick b with an open problem (want member_not_received)', sqlerrm); end $$;
+update public.group_disputes set status = 'refunded' where group_id = '11111111-0000-0000-0000-000000000007';
+do $$ begin perform public.remove_group_member('11111111-0000-0000-0000-000000000007','00000000-0000-0000-0000-00000000000b', gen_random_uuid()); insert into r values ('last round: kick b after a refund (want ok)','ok'); exception when others then insert into r values ('last round: kick b after a refund (want ok)', sqlerrm); end $$;
+insert into r select 'finished: only the owner left (want true)', private.group_finished('11111111-0000-0000-0000-000000000007')::text;
+insert into r select 'money: gross, held, owed (want 10000 0 9800)', concat_ws(' ', gross_satang, held_satang, owed_satang) from private.group_payout_summary('11111111-0000-0000-0000-000000000007');
+do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000007'); insert into r values ('owner closes before the month ends (want ok)','ok'); exception when others then insert into r values ('owner closes before the month ends (want ok)', sqlerrm); end $$;
+insert into r select 'owed after closing (want 9800)', owed_satang::text from private.group_payout_summary('11111111-0000-0000-0000-000000000007');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+do $$ begin perform public.join_group('11111111-0000-0000-0000-000000000007', gen_random_uuid()); insert into r values ('someone joins the closed group (want group_closed)','ok'); exception when others then insert into r values ('someone joins the closed group (want group_closed)', sqlerrm); end $$;
+select * from r;
+
+rollback;

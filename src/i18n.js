@@ -2,6 +2,19 @@ import { assertSatang } from "./domain.js";
 
 // Thai source text is the key for UI copy; stored/user-entered content is never translated.
 const labels = {
+  "กลุ่มนี้ไม่เปิดรับสมาชิกใหม่แล้ว": "This group is no longer taking new members",
+  "ไม่มีสมาชิกแล้ว ปิดกลุ่มได้เลย": "No members left. You can close the group",
+  "อีก {count} คนยังเตะไม่ได้ ต้องรอสลิปผ่านและยืนยันว่าใช้งานได้ก่อน": "{count} more can't be removed yet: their slip must pass and they must confirm it works",
+  "อีก {count} คนยังเตะไม่ได้ ต้องรอสลิปผ่านและยืนยันว่าได้ของก่อน": "{count} more can't be removed yet: their slip must pass and they must confirm they got the item",
+  "เตะทุกคนออกแล้วปิดกลุ่มได้เลย ไม่ต้องรอจบรอบ": "Remove everyone, then close the group. No need to wait for the round to end",
+  "เตะออก {count} คน": "Remove {count}",
+  "เตะทุกคนออก": "Remove everyone",
+  "เตะสมาชิก {count} คนออกจากกลุ่มใช่ไหม? ทุกคนจะออกทันที ไม่ต้องรอถึงวันที่ {date} และจะไม่มีการคืนเงินอัตโนมัติ": "Remove {count} members? They leave right away instead of on {date}, and nothing is refunded automatically.",
+  "เตะครบแล้ว ปิดกลุ่มได้เลย": "Everyone is out. You can close the group",
+  "เตะออกแล้ว {count} คน": "Removed {count}",
+  "ยังเตะไม่ได้: สลิปของสมาชิกคนนี้กำลังรอแอดมินตรวจ": "Can't remove yet: this member's slip is waiting for an admin check",
+  "ยังเตะไม่ได้: สมาชิกคนนี้จ่ายแล้วแต่ยังไม่ได้ยืนยันว่าได้รับหรือใช้งานได้": "Can't remove yet: this member has paid but hasn't confirmed they received it or that it works",
+  "สมาชิกคนนี้จ่ายเงินเข้ากองกลางแล้ว เตะออกไม่ได้ ถ้าเป็นกลุ่มรายเดือน ให้กดจบกลุ่มหลังรอบนี้ก่อน หรือติดต่อแอดมินเพื่อคืนเงิน": "This member has already paid, so they can't be removed. For a monthly group, end it after this round first, or contact an admin for a refund",
   "ให้สิทธิ์": "Give access",
   "ใช้งานได้แล้ว": "It works",
   "หัวกลุ่มแจ้งว่าให้สิทธิ์แล้ว": "The host says access was given",
@@ -44,7 +57,7 @@ const labels = {
   "ค่าคอม 2% หักจากเงินที่คุณได้รับ ไม่บวกเพิ่มให้สมาชิก": "The 2% commission comes out of what you receive. Members pay nothing extra",
   "บอกว่าสมาชิกจะเข้าใช้งานได้ยังไงหลังจ่ายเงิน": "Say how members get in after paying",
   "เช่น 1 วัน, 7 วัน, 1 เดือน": "e.g. 1 day, 7 days, 1 month",
-  "แอป / ดิจิทัล": "App / digital",
+  "แอปพลิเคชัน / ดิจิทัล": "App / digital",
   "รายวัน รายเดือน ไม่มีการจัดส่ง": "Daily or monthly, no shipping",
   "จ่ายหัวกลุ่มเองตอนรับของ": "Pay the host in person at pickup",
   "ไม่ต้องโอนผ่านเว็บ ไม่ต้องแนบสลิป": "No transfer through the site and no slip needed",

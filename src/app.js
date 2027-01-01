@@ -80,6 +80,8 @@ import {
   nextCycleForecast,
   endAfterCycle,
   monthlyEnded,
+  inLastRound,
+  emptiedInLastRound,
   closeGroup,
   cyclePayers,
   confirmCycleReceipt,
@@ -1595,7 +1597,7 @@ function listingCard(p) {
       g.listingId === p.id &&
       g.visibility === "public" &&
       g.status !== "cancelled" &&
-      !g.closedAt &&
+      !joinsOver(g) &&
       !groupFull(g) &&
       !g.orderId,
   );
@@ -1658,7 +1660,7 @@ function groupCard(g) {
   const category = g.category || p.category;
   const categories = g.categories?.length ? g.categories : [category];
   const remaining = openUnits(g);
-  const open = remaining > 0 && !g.orderId && g.status !== "cancelled" && !g.closedAt;
+  const open = remaining > 0 && !g.orderId && g.status !== "cancelled" && !joinsOver(g);
   const isMember = g.members.includes(state.user?.id);
   const nowCount = g.members.length + (open && !isMember ? 1 : 0);
   const seatMode = seatPriced(g.costs);
@@ -1755,7 +1757,7 @@ function home() {
       (g) =>
         g.visibility === "public" &&
         g.status !== "cancelled" &&
-        !g.closedAt &&
+        !joinsOver(g) &&
         !g.orderId &&
         !groupFull(g),
     )
@@ -2008,7 +2010,7 @@ function explore() {
     (g) =>
       g.visibility === "public" &&
       g.status !== "cancelled" &&
-      !g.closedAt &&
+      !joinsOver(g) &&
       !g.orderId &&
       !groupFull(g) &&
       matches(g),
@@ -2059,7 +2061,7 @@ function explore() {
    With Supabase the numbers come from group_showcase(), which can count private groups that
    visitors cannot read; a private group's card never carries its name or id. */
 const groupOpenForJoining = (g) =>
-  g.visibility === "public" && g.status !== "cancelled" && !g.closedAt && !g.orderId && !groupFull(g);
+  g.visibility === "public" && g.status !== "cancelled" && !joinsOver(g) && !g.orderId && !groupFull(g);
 function groupShowcase() {
   const remote = supabaseConfigured ? state.remoteGroupShowcase : null;
   if (remote)
@@ -2314,7 +2316,7 @@ const shortDate = (value) =>
 function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate, p }) {
   const me = state.user?.id, cycle = currentCycle(g), inCycle = Boolean(cycle && cycle.members.includes(me));
   const open = Boolean(cycle) && cycle.status !== "closed" && !g.closedAt;
-  const shippedAt = cycle ? groupShipment(g, cycle.number) : null, payers = cyclePayers(cycle);
+  const shippedAt = cycle ? groupShipment(g, cycle.number) : null, payers = cyclePayers(cycle).filter((userId) => g.members.includes(userId) || ["reported", "verified"].includes(cycle.payments[userId]));
   const paid = payers.filter((userId) => cycle.payments[userId] === "verified");
   let at = 1, label = t("ราคาต่อที่นั่งต่อเดือน"), amount = estimate, body = "";
   if (isOwner && cycle) {
@@ -2326,6 +2328,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate, p 
     body = `<details class="steps-breakdown"><summary>${t("ดูรายละเอียดยอด")}</summary><dl class="payout-rows">${rows.map(([name, value]) => `<div><dt><span>${name}</span></dt><dd>${value}</dd></div>`).join("")}</dl></details>${payoutAccountReminder()}`;
     if (!open) body += "";
     else if (!supabaseConfigured && inCycle && !cycle.confirmations[me]) body += softBox({ title: t("ยืนยันยอดเพื่อเริ่มรอบนี้"), note: t("คุณไม่ต้องโอน") }) + stepButton(t("ยืนยันยอดรอบนี้"), `data-action="confirm-cycle" data-id="${escape(id)}" data-cycle="${cycle.number}"`);
+    else if (emptiedInLastRound(g)) body += "";
     else if (!payers.length) body += softBox({ title: t("รอบนี้ยังไม่มีสมาชิกต้องโอน"), note: t("คนที่เข้าใหม่เริ่มจ่ายรอบหน้า") });
     else {
       body += ownerDelivery(g, id, { cycle, payers, paid, shippedAt });
@@ -2334,7 +2337,7 @@ function monthlyGroupView(g, id, { isMember, isOwner, full, locked, estimate, p 
   } else if (isOwner) {
     body = softBox({ title: t("ยังไม่เริ่มรอบแรก"), note: t("เริ่มแล้วสมาชิกจะโอนและแนบสลิป") }) + (g.closedAt ? "" : stepButton(t("เริ่มรอบแรก"), `data-action="start-cycle" data-id="${escape(id)}"`));
   } else if (!isMember) {
-    body = !full && !locked && !g.closedAt ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : softBox({ title: t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") });
+    body = !full && !locked && !joinsOver(g) ? a(joinHref(id), `<span>${t("เข้าร่วมกลุ่ม")}</span><span class="btn-arrow">${icon("arrow", 18)}</span>`, "button primary full summary-action-btn") : softBox({ title: t("กลุ่มนี้ยังไม่เปิดรับสมาชิกใหม่") });
   } else if (!cycle) body = softBox({ title: t("รอหัวกลุ่มเริ่มรอบแรก"), note: t("เริ่มแล้วค่อยโอน") });
   else if (!inCycle) body = waitsForNextCycle(g, me) ? softBox({ icon: "clock", title: t("เริ่มจ่ายรอบหน้า"), note: t("คุณเข้าร่วมระหว่างรอบ เริ่มจ่ายรอบถัดไปวันที่ {date}", { date: shortDate(cycle.end) }) }) : "";
   else {
@@ -2417,10 +2420,10 @@ function nextCycleBox(g) {
 const hiddenForMe = (g) => (supabaseConfigured ? Boolean(g.hiddenForMe) : Boolean(state.hiddenGroups?.[state.user?.id]?.includes(g.id)));
 const inHistory = (g) => Boolean(g.closedAt) || hiddenForMe(g);
 /** Owner: close a finished group (records stay; it leaves every list). */
-function closeGroupBox(g) {
+function closeGroupBox(g, extra = "") {
   if (g.closedAt) return softBox({ tone: "green", icon: "check", title: t("ปิดกลุ่มแล้ว"), note: t("กลุ่มย้ายไปที่ประวัติ ข้อมูลเงินและสลิปยังเก็บไว้ครบ") });
   const received = supabaseConfigured && g.billing !== "monthly" && everyoneReceived(g);
-  return softBox({ tone: "green", icon: "check", title: received ? isAppGroup(g) ? t("ทุกคนใช้งานได้แล้ว ปิดกลุ่มได้เลย") : t("ทุกคนได้รับของแล้ว ปิดกลุ่มได้เลย") : t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: paysHost(g) ? t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด") : t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด เงินที่ยังไม่ได้รับ แอดมินจะโอนให้ตามปกติ"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) });
+  return softBox({ tone: "green", icon: "check", title: emptiedInLastRound(g) ? t("ไม่มีสมาชิกแล้ว ปิดกลุ่มได้เลย") : received ? isAppGroup(g) ? t("ทุกคนใช้งานได้แล้ว ปิดกลุ่มได้เลย") : t("ทุกคนได้รับของแล้ว ปิดกลุ่มได้เลย") : t("กลุ่มนี้เสร็จแล้วใช่ไหม?"), note: paysHost(g) ? t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด") : t("ปิดแล้วกลุ่มจะออกจากรายการของสมาชิกทุกคนและแชตจะปิด เงินที่ยังไม่ได้รับ แอดมินจะโอนให้ตามปกติ"), action: boxButton(t("ปิดกลุ่ม"), `data-action="close-group" data-id="${escape(g.id)}"`) + extra });
 }
 /** Member: the group is over for me, offer to hide it from my list. */
 function hideGroupButton(g) {
@@ -2428,13 +2431,31 @@ function hideGroupButton(g) {
     ? boxButton(t("แสดงในรายการของฉันอีกครั้ง"), `data-action="unhide-group" data-id="${escape(g.id)}"`, true)
     : boxButton(t("ซ่อนจากรายการของฉัน"), `data-action="hide-group" data-id="${escape(g.id)}"`);
 }
-/** Monthly owner: choose the last cycle, or close once it has ended. */
+/** Closed, or in its last monthly round: nobody new can join. */
+const joinsOver = (g) => Boolean(g.closedAt) || inLastRound(g);
+/** Last round: why a member cannot be removed yet ("" when they can). Their money must be settled first. */
+function kickWait(g, memberId) {
+  const cycle = currentCycle(g), payment = cycle?.payments[memberId];
+  if (!supabaseConfigured || !inLastRound(g) || cycle.status === "closed") return "";
+  if (payment === "reported") return "slip";
+  if (payment !== "verified") return "";
+  const dispute = (g.disputes || []).find((d) => d.user_id === memberId && String(d.cycle) === String(cycle.number));
+  const rs = receiptState({ received: Boolean(cycle.receipts?.[memberId]), shippedAt: groupShipment(g, cycle.number), dispute });
+  return receiptDone(rs) || rs === "refunded" ? "" : "receipt";
+}
+const kickableMembers = (g) => g.members.filter((memberId) => memberId !== g.ownerId && !kickWait(g, memberId));
+/** Monthly owner: choose the last cycle, or close once it has ended or everyone has been removed. */
 function monthlyEndControls(g) {
   const cycle = currentCycle(g);
   if (!cycle || g.closedAt) return "";
   if (monthlyEnded(g)) return closeGroupBox(g);
-  if (g.lastCycle)
-    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note: isAppGroup(g) ? t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบ คุณปิดกลุ่มได้") : t("จะไม่เปิดรอบใหม่ หลังรอบนี้จบและทุกคนได้รับของ คุณปิดกลุ่มได้"), action: boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true) });
+  if (g.lastCycle) {
+    const undo = boxButton(t("ยกเลิก · ต่ออายุตามปกติ"), `data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle=""`, true);
+    if (emptiedInLastRound(g)) return closeGroupBox(g, undo);
+    const ready = kickableMembers(g).length, waiting = g.members.length - 1 - ready;
+    const note = waiting ? (isAppGroup(g) ? t("อีก {count} คนยังเตะไม่ได้ ต้องรอสลิปผ่านและยืนยันว่าใช้งานได้ก่อน", { count: waiting }) : t("อีก {count} คนยังเตะไม่ได้ ต้องรอสลิปผ่านและยืนยันว่าได้ของก่อน", { count: waiting })) : t("เตะทุกคนออกแล้วปิดกลุ่มได้เลย ไม่ต้องรอจบรอบ");
+    return softBox({ tone: "amber", title: t("รอบที่ {number} เป็นรอบสุดท้าย", { number: g.lastCycle }), note, action: (ready ? boxButton(waiting ? t("เตะออก {count} คน", { count: ready }) : t("เตะทุกคนออก"), `data-action="kick-all" data-id="${escape(g.id)}"`) : "") + undo });
+  }
   return `<button class="button outline full summary-action-btn" data-action="end-after-cycle" data-id="${escape(g.id)}" data-cycle="${cycle.number}"><span class="summary-btn-left">${icon("clock", 18)} <span>${t("จบกลุ่มหลังรอบนี้ (รอบที่ {number})", { number: cycle.number })}</span></span><span class="btn-arrow">${icon("arrow", 18)}</span></button>`;
 }
 /** Suggestions after someone finished paying for a one-time group. */
@@ -3087,6 +3108,8 @@ function joinPage(id) {
     );
   if (g.members.includes(state.user.id))
     return `<div class="empty"><h1>${t("คุณอยู่ในกลุ่มนี้แล้ว")}</h1>${a(`/groups/${id}`, t("ดูกลุ่ม"), "button primary")}</div>`;
+  if (joinsOver(g))
+    return `<div class="empty"><h1>${t("กลุ่มนี้ไม่เปิดรับสมาชิกใหม่แล้ว")}</h1>${a(`/groups/${id}`, t("ดูกลุ่ม"), "button secondary")}</div>`;
   if (groupFull(g))
     return `<div class="empty"><h1>${t("กลุ่มนี้เต็มแล้ว")}</h1>${a(`/groups/${id}`, t("ดูกลุ่ม"), "button secondary")}</div>`;
   if (unitMode(g)) return unitJoinPage(g, id);
@@ -3119,7 +3142,7 @@ function dealGroupPrice(g) {
 // cheapest first.
 function dealGroups(deal) {
   return state.groups
-    .filter((g) => g.visibility === "public" && g.status !== "cancelled" && !g.closedAt && !g.orderId && !groupFull(g))
+    .filter((g) => g.visibility === "public" && g.status !== "cancelled" && !joinsOver(g) && !g.orderId && !groupFull(g))
     .map((g) => {
       const p = listing(g.listingId);
       const level = matchLevel(g.name, (g.categories?.length ? g.categories : [g.category || p?.category || ""]).join(" "), deal.keywords);
@@ -3438,24 +3461,19 @@ function createPage() {
     selectedListing =
       allListings.find((item) => item.category === selectedCategory) ||
       listing(selected);
-  const categoryTags = selectedCreateCategories
-    .map(
-      (category) =>
-        `<button type="button" class="selected-category" data-action="remove-category" data-category="${escape(category)}" aria-label="${t("นำหมวดหมู่ออก {category}", { category: t(category) })}">${escape(t(category))}<span aria-hidden="true">×</span></button>`,
-    )
-    .join("");
+  const appType = isAppCreate();
   const today = new Date();
   const groupDateMin = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   return `${title(t("สร้างกลุ่มหารของ"), t("ชวนเพื่อนมาหารค่าใช้จ่าย เห็นยอดต่อคนก่อนสร้างกลุ่ม"))}<div class="create-group-layout"><form class="form-panel create-group-form" id="create-form" novalidate>
     <input type="hidden" name="requestId" value="${crypto.randomUUID()}"/><input type="hidden" name="listingId" value="${selectedListing?.id || selected || ""}"/><input type="hidden" name="category" value="${escape(selectedCategory)}"/>
     <nav class="create-stepper" aria-label="${t("ขั้นตอนการสร้างกลุ่ม")}">${[[1,"ข้อมูลสินค้า"],[2,"ตั้งค่ากลุ่ม"],[3,"สรุปกลุ่ม"]].map(([step,label])=>`<button type="button" data-action="create-step" data-step="${step}" aria-current="${createGroupStep===step?"step":"false"}" class="${createGroupStep===step?"active":""}"><span>${step}</span>${t(label)}</button>`).join("")}</nav>
     <section class="create-step-panel" data-create-step-panel="1" ${createGroupStep===1?"":"hidden"}>
-      ${SALE_ENABLED ? `<div class="create-form-section listing-kind-section"><h2>${icon("sparkles",20)} ${t("คุณจะสร้างแบบไหน")}</h2><fieldset class="product-type-picker listing-kind-picker"><legend>${t("รูปแบบ")} <b>*</b></legend><label><input type="radio" name="listingKind" value="split" checked/><span>${icon("users",20)}<strong>${t("หารของ")}</strong><small>${t("ชวนคนมาหารค่าใช้จ่ายกัน")}</small></span></label><label><input type="radio" name="listingKind" value="sale"/><span>${icon("package",20)}<strong>${t("ขายของ (ไม่หาร)")}</strong><small>${t("ตั้งราคา จำนวน ค่าส่งเอง ขายผ่านตัวกลาง")}</small></span></label></fieldset></div>` : ""}<div class="create-form-section"><h2>${icon("package",20)} ${t("ข้อมูลสินค้า")}</h2><fieldset class="product-type-picker"><legend>${t("ประเภทสินค้า")} <b>*</b></legend><label><input type="radio" name="productType" value="physical" checked/><span>${icon("package",20)}<strong>${t("สินค้าทั่วไป")}</strong><small>${t("มีการจัดส่ง")}</small></span></label><label><input type="radio" name="productType" value="digital"/><span>${icon("lock",20)}<strong>${t("แอป / ดิจิทัล")}</strong><small>${t("รายวัน รายเดือน ไม่มีการจัดส่ง")}</small></span></label></fieldset>
+      ${SALE_ENABLED ? `<div class="create-form-section listing-kind-section"><h2>${icon("sparkles",20)} ${t("คุณจะสร้างแบบไหน")}</h2><fieldset class="product-type-picker listing-kind-picker"><legend>${t("รูปแบบ")} <b>*</b></legend><label><input type="radio" name="listingKind" value="split" checked/><span>${icon("users",20)}<strong>${t("หารของ")}</strong><small>${t("ชวนคนมาหารค่าใช้จ่ายกัน")}</small></span></label><label><input type="radio" name="listingKind" value="sale"/><span>${icon("package",20)}<strong>${t("ขายของ (ไม่หาร)")}</strong><small>${t("ตั้งราคา จำนวน ค่าส่งเอง ขายผ่านตัวกลาง")}</small></span></label></fieldset></div>` : ""}<div class="create-form-section"><h2>${icon("package",20)} ${t("ข้อมูลสินค้า")}</h2><fieldset class="product-type-picker"><legend>${t("ประเภทสินค้า")} <b>*</b></legend><label><input type="radio" name="productType" value="physical" ${appType ? "" : "checked"}/><span>${icon("package",20)}<strong>${t("สินค้าทั่วไป")}</strong><small>${t("มีการจัดส่ง")}</small></span></label><label><input type="radio" name="productType" value="digital" ${appType ? "checked" : ""}/><span>${icon("lock",20)}<strong>${t("แอปพลิเคชัน / ดิจิทัล")}</strong><small>${t("รายวัน รายเดือน ไม่มีการจัดส่ง")}</small></span></label></fieldset>
       <div class="image-editor"><h3>${t("รูปสินค้า")} <b class="required-mark">*</b><small>${t("ต้องเพิ่มอย่างน้อย 1 รูป · สูงสุด 4 รูป")}</small></h3><label class="image-upload create-group-dropzone"><span class="create-group-upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></span><strong>${t("คลิกเพื่ออัปโหลด หรือลากรูปมาวาง")}</strong><small>${t("JPG, PNG หรือ WebP · ไม่เกิน 5 MB ต่อรูป · ระบบย่อรูปให้อัตโนมัติ")}</small><span class="create-group-browse">${icon("plus",16)} ${t("เลือกไฟล์")}</span><input id="group-images" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-label="${t("เลือกรูปสินค้า")}"/></label><div id="image-draft">${gallery(groupImages,true)}</div><p id="image-upload-status" role="status"></p></div>
       <label>${t("ชื่อสินค้า")} <b>*</b><input name="productTitle" maxlength="100" required value="${escape(storeTitle)}" placeholder="${t("เช่น คีย์บอร์ดสำหรับทำงาน")}"/></label>
       <label>${t("ลิงก์สินค้า")} <small>${t("ไม่บังคับ")}</small><input name="productUrl" type="url" maxlength="500" value="${escape(storeLink)}" placeholder="https://"/></label>
       <label>${t("รายละเอียดสินค้า")} <small>${t("ไม่บังคับ")}</small><textarea name="productDescription" maxlength="1000" placeholder="${t("เช่น ขนาด สี จำนวน หรือเงื่อนไขที่สมาชิกควรรู้")}"></textarea></label>
-      <fieldset class="category-picker"><legend>${t("หมวดหมู่สินค้า")} <b>*</b></legend><div class="selected-categories" id="selected-categories">${categoryTags}</div><div class="category-options">${CREATE_CATEGORY_NAMES.map((category) => `<button type="button" class="category-option ${selectedCreateCategories.includes(category) ? "selected" : ""}" data-action="toggle-category" data-category="${escape(category)}" aria-pressed="${selectedCreateCategories.includes(category)}">${t(category)}</button>`).join("")}</div></fieldset>
+      <fieldset class="category-picker"><legend>${t("หมวดหมู่สินค้า")} <b>*</b></legend><div class="selected-categories" id="selected-categories">${createCategoryTags()}</div><div class="category-options" ${appType ? "hidden" : ""}>${CREATE_CATEGORY_NAMES.map((category) => `<button type="button" class="category-option ${selectedCreateCategories.includes(category) ? "selected" : ""}" data-action="toggle-category" data-category="${escape(category)}" aria-pressed="${selectedCreateCategories.includes(category)}">${t(category)}</button>`).join("")}</div></fieldset>
       <label id="other-category-wrap" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "" : "hidden"}>${t("ระบุชื่อหมวดหมู่")}<input name="otherCategory" maxlength="60" ${selectedCreateCategories.includes("อื่น ๆ (ระบุชื่อเอง)") ? "required" : ""} placeholder="${t("ระบุชื่อหมวดหมู่")}"/></label>
       <div class="digital-product-fields" id="digital-product-fields" hidden><label>${t("แพลตฟอร์ม")} <b>*</b><select name="digitalPlatform"><option value="">${t("เลือกแพลตฟอร์ม")}</option><option value="${t("ทุกแพลตฟอร์ม")}">${t("ทุกแพลตฟอร์ม")}</option>${["iOS","Android","Windows","macOS","Website"].map(x=>`<option>${x}</option>`).join("")}</select></label><div class="form-grid"><label>${t("ประเภทบริการ")} <b>*</b><select name="digitalService"><option value="">${t("เลือกประเภท")}</option>${["Subscription","License","In-app Purchase"].map(x=>`<option>${x}</option>`).join("")}</select></label><label>${t("ระยะเวลาใช้งาน")} <b>*</b><input name="usageDuration" maxlength="60" placeholder="${t("เช่น 1 วัน, 7 วัน, 1 เดือน")}"/></label></div><div class="form-grid"><label>${t("สิทธิ์ที่แชร์ได้")} <b>*</b><input name="sharedSeats" type="number" min="2" max="20" placeholder="${t("เช่น 2")}"/></label><label>${t("เงื่อนไขการแชร์")} <small>${t("ไม่บังคับ")}</small><input name="sharingConditions" maxlength="300" placeholder="${t("เช่น ใช้ได้พร้อมกัน 2 เครื่อง")}"/></label></div></div></div>
       <div class="create-step-actions"><span></span><button type="button" class="button primary" data-action="create-step" data-step="2">${t("ต่อไป: ตั้งค่ากลุ่ม")} ${icon("arrow",18)}</button></div>
@@ -3699,21 +3717,35 @@ function secondhandMarketPage() {
     .join("");
   return `${title(t("ตลาดมือสอง"), t("ดูประกาศสินค้าและข้อมูลผู้ขาย"))}<section class="secondhand-market"><form class="search-bar secondhand-market-search" id="secondhand-search-form"><span>${icon("search", 22)}</span><input type="hidden" name="category" value="${escape(selectedCategory)}"/><input name="q" value="${escape(query)}" placeholder="${t("ค้นหาชื่อสินค้า หมวดหมู่ หรือรายละเอียด")}" aria-label="${t("ค้นหาสินค้าในตลาดมือสอง")}"/><button type="submit">${t("ค้นหาสินค้า")}</button></form>${categoryFilters}<div class="section-header"><h2>${query || selectedCategory !== "ทั้งหมด" ? t("ผลการค้นหา") : t("ประกาศขายล่าสุด")} <small>${filteredItems.length}</small></h2>${a("/seller/products/new", `${icon("plus", 17)} ${t("ลงขายมือสอง")}`, "button primary")}</div>${filteredItems.length ? `<div class="secondhand-market-grid">${listingCards}</div>` : `<div class="empty secondhand-market-empty"><div class="secondhand-market-placeholder">${icon("search", 34)}</div><h3>${t("ไม่พบสินค้าที่ค้นหา")}</h3><p>${t("ลองเปลี่ยนคำค้นหาหรือเลือกหมวดหมู่อื่น")}</p>${a("/marketplace/secondhand", t("ล้างตัวกรอง"), "button outline")}</div>`}</section>`;
 }
+/** Apps have one fixed category, so there is nothing to pick. Goods keep their own picks for switching back. */
+let goodsCategories = [];
+const isAppCreate = () => selectedCreateCategories.length === 1 && selectedCreateCategories[0] === APP_CATEGORIES[0];
+function createCategoryTags() {
+  if (isAppCreate()) return `<div class="selected-category is-locked">${icon("lock", 14)} ${escape(t(APP_CATEGORIES[0]))}</div>`;
+  return selectedCreateCategories
+    .map((category) => `<button type="button" class="selected-category" data-action="remove-category" data-category="${escape(category)}" aria-label="${t("นำหมวดหมู่ออก {category}", { category: t(category) })}">${escape(t(category))}<span aria-hidden="true">×</span></button>`)
+    .join("") || `<span class="category-selection-hint">${t("เลือกอย่างน้อย 1 หมวดหมู่")}</span>`;
+}
+/** Keeps the category in step with the product type. Returns true when it had to change the category. */
+function lockAppCategory(form) {
+  const digital = form.querySelector('[name="productType"]:checked')?.value === "digital";
+  if (digital === isAppCreate()) return false;
+  if (digital) {
+    goodsCategories = selectedCreateCategories.filter((category) => !APP_CATEGORIES.includes(category));
+    selectedCreateCategories = [APP_CATEGORIES[0]];
+  } else selectedCreateCategories = goodsCategories;
+  return true;
+}
 function syncCreateCategoryUI() {
   const form = document.querySelector("#create-form");
   if (!form) return;
+  lockAppCategory(form);
   const primary = form.querySelector('[name="category"]'),
     first = selectedCreateCategories[0] || "";
   primary.value = first;
   const tags = form.querySelector("#selected-categories");
-  tags.innerHTML =
-    selectedCreateCategories
-      .map(
-        (category) =>
-          `<button type="button" class="selected-category" data-action="remove-category" data-category="${escape(category)}" aria-label="${t("นำหมวดหมู่ออก {category}", { category: t(category) })}">${escape(t(category))}<span aria-hidden="true">×</span></button>`,
-      )
-      .join("") ||
-    `<span class="category-selection-hint">${t("เลือกอย่างน้อย 1 หมวดหมู่")}</span>`;
+  tags.innerHTML = createCategoryTags();
+  form.querySelector(".category-options").hidden = isAppCreate();
   form.querySelectorAll('[data-action="toggle-category"]').forEach((button) => {
     const active = selectedCreateCategories.includes(button.dataset.category);
     button.classList.toggle("selected", active);
@@ -5787,17 +5819,7 @@ function updateCreateFormUI() {
   });
   const groupNameLabel = form.querySelector('[name="name"]')?.closest("label");
   if (groupNameLabel?.firstChild) groupNameLabel.firstChild.textContent = kind === "sale" ? t("ชื่อรายการขาย") + " " : t("ชื่อกลุ่ม") + " ";
-  // An app category is always an app: no shipping and no pickup to choose.
-  const appCategory = APP_CATEGORIES.includes(selectedCreateCategories[0]);
-  const physicalType = form.querySelector('[name="productType"][value="physical"]');
-  if (appCategory && physicalType?.checked) {
-    form.querySelector('[name="productType"][value="digital"]').checked = true;
-    form.dataset.autoApp = "1";
-  } else if (!appCategory && form.dataset.autoApp) {
-    physicalType.checked = true;
-    delete form.dataset.autoApp;
-  }
-  if (physicalType) physicalType.disabled = appCategory;
+  if (lockAppCategory(form)) return syncCreateCategoryUI();
   const digital = form.querySelector('[name="productType"]:checked')?.value === "digital";
   const digitalFields = form.querySelector("#digital-product-fields");
   const deliverySection = form.querySelector("#physical-delivery-section");
@@ -6923,7 +6945,10 @@ document.addEventListener("click", async (e) => {
       );
     } else if (action === "toggle-category" || action === "remove-category") {
       const category = btn.dataset.category;
-      if (action === "toggle-category")
+      // Picking an app category means this is an app: switch the type, which locks the category.
+      if (action === "toggle-category" && APP_CATEGORIES.includes(category))
+        document.querySelector('#create-form [name="productType"][value="digital"]').checked = true;
+      else if (action === "toggle-category")
         selectedCreateCategories = selectedCreateCategories.includes(category)
           ? selectedCreateCategories.filter((item) => item !== category)
           : [...selectedCreateCategories, category];
@@ -7167,6 +7192,27 @@ document.addEventListener("click", async (e) => {
       }
       render();
       alertMessage(t("นำสมาชิกออกจากห้องแล้ว ยอดและการยืนยันถูกอัปเดต"));
+    } else if (action === "kick-all") {
+      const current = group(id);
+      if (!current || current.ownerId !== state.user?.id || !inLastRound(current)) return;
+      const targets = kickableMembers(current);
+      if (!targets.length || !confirm(t("เตะสมาชิก {count} คนออกจากกลุ่มใช่ไหม? ทุกคนจะออกทันที ไม่ต้องรอถึงวันที่ {date} และจะไม่มีการคืนเงินอัตโนมัติ", { count: targets.length, date: shortDate(currentCycle(current).end) }))) return;
+      btn.disabled = true;
+      let failure = null;
+      for (const memberId of targets) {
+        try {
+          if (supabaseConfigured) await removeSupabaseGroupMember(id, memberId);
+          else updateGroup(leaveGroup(group(id), memberId));
+        } catch (error) {
+          failure = error;
+          break;
+        }
+      }
+      // Someone may already be out even when a later one failed, so always show the real state.
+      if (supabaseConfigured && !(await refreshSupabaseGroups(actionSession))) return;
+      render();
+      if (failure) throw failure;
+      alertMessage(emptiedInLastRound(group(id)) ? t("เตะครบแล้ว ปิดกลุ่มได้เลย") : t("เตะออกแล้ว {count} คน", { count: targets.length }));
     } else if (action === "start-cycle") {
       const current = group(id);
       if (!current || current.ownerId !== state.user?.id)
@@ -9058,7 +9104,11 @@ function authErrorMessage(error) {
       "ฐานข้อมูลยังใช้กติกาเตะสมาชิกเวอร์ชันเก่า กรุณารัน migration ล่าสุดของ Supabase",
     );
   if (message.includes("member_has_paid"))
-    return t("สมาชิกคนนี้จ่ายเงินเข้ากองกลางแล้ว เตะออกไม่ได้ ติดต่อแอดมินเพื่อคืนเงินก่อน");
+    return t("สมาชิกคนนี้จ่ายเงินเข้ากองกลางแล้ว เตะออกไม่ได้ ถ้าเป็นกลุ่มรายเดือน ให้กดจบกลุ่มหลังรอบนี้ก่อน หรือติดต่อแอดมินเพื่อคืนเงิน");
+  if (message.includes("member_slip_pending"))
+    return t("ยังเตะไม่ได้: สลิปของสมาชิกคนนี้กำลังรอแอดมินตรวจ");
+  if (message.includes("member_not_received"))
+    return t("ยังเตะไม่ได้: สมาชิกคนนี้จ่ายแล้วแต่ยังไม่ได้ยืนยันว่าได้รับหรือใช้งานได้");
   if (message.includes("group_closed"))
     return t("กลุ่มนี้ปิดแล้ว");
   if (
