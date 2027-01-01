@@ -2,6 +2,7 @@ import "./style.css";
 import "./theme.css";
 import "./mobile.css";
 import "./dark.css";
+import { parseGroupLink } from "./group-link.js";
 import { paymentReminders, recentCycleHistory, cycleChanges, HISTORY_KEEP_DAYS } from "./reminders.js";
 // The QR generator is only needed on payment screens, so it loads when first used.
 const loadQRCode = () => import("qrcode").then((module) => module.default || module);
@@ -16,7 +17,6 @@ import {
   parseStoreLink,
   readChatMessage,
   storeLinks,
-  MAX_QUERY_LENGTH,
 } from "./deal-search.js";
 import { knowsProduct, matchLevel } from "./search-words.js";
 import { applyMeta, pageMeta } from "./seo.js";
@@ -686,6 +686,15 @@ const icon = (id, size = 22) =>
 const icons = `<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden"><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="7"/><path d="m16 16 5 5"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="10" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol><symbol id="i-alert-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol><symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16v13H8l-4 3z"/><path d="M8 9h8M8 13h5"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9ZM10 21h4"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol><symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/></symbol><symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></symbol><symbol id="i-trending" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol><symbol id="i-fire" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol><symbol id="i-truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-5l-3-4h-5v10Z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol><symbol id="i-package" viewBox="0 0 24 24"><path d="m16.5 9.4-9-5.19M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol><symbol id="i-map-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol><symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 7h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2h7"/><circle cx="16" cy="12" r="0.6" fill="currentColor"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.2"/></symbol><symbol id="i-percent" viewBox="0 0 24 24"><path d="M19 5 5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol><symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 21h18M4 10h16M12 3l9 5H3l9-5Z"/><path d="M6 10v8M10 10v8M14 10v8M18 10v8"/></symbol><symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.5L21 8H6"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol></svg>`;
 const a = (href, label, cls = "") =>
   `<a href="${href}" data-link class="${cls}">${label}</a>`;
+/** An invite link typed into a search box opens that group. Returns false for ordinary searches. */
+function openPastedGroupLink(text) {
+  const path = parseGroupLink(text);
+  if (!path) return false;
+  // A group that is not loaded yet (link-only) needs the same full load as opening the link itself.
+  if (group(path.match(/^\/groups\/([^?]+)/)[1])) go(path);
+  else location.assign(path);
+  return true;
+}
 function go(path) {
   requestMarketplace.onNavigate(path.split("?")[0]);
   profileMenuOpen = false;
@@ -3095,7 +3104,7 @@ const askPlaceholder = () => (askAi ? t(ASK_EXAMPLES[0]) : t("ค้นหาก
 function askBox() {
   return `<form class="ask-box" id="deal-search-form" data-ai="${askAi}"><span class="ask-mascot" aria-hidden="true"><span class="ask-cat"><i class="ear left"></i><i class="ear right"></i><i class="head"></i></span></span><div class="ask-card">
     <button class="ask-find" type="submit" aria-label="${t("ค้นหา")}">${icon("search", 22)}</button>
-    <textarea name="q" rows="1" maxlength="${MAX_QUERY_LENGTH}" enterkeyhint="search" placeholder="${askPlaceholder()}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}">${escape(askDraft)}</textarea>
+    <textarea name="q" rows="1" maxlength="500" enterkeyhint="search" placeholder="${askPlaceholder()}" aria-label="${t("ค้นหาสินค้าหรือบริการ")}">${escape(askDraft)}</textarea>
     <button class="ask-try" type="button" data-ask-try>${icon("sparkles", 20)} ${t("ลองดู")}</button>
     <label class="ask-switch">${icon("sparkles", 18)}<span>Ask AI</span><input type="checkbox" role="switch"${askAi ? " checked" : ""}/><i aria-hidden="true"></i></label>
     <button class="ask-send" type="submit" aria-label="${t("ส่ง")}">${icon("arrow", 24)}</button>
@@ -8155,8 +8164,10 @@ document.addEventListener("submit", async (e) => {
     go(`/marketplace/secondhand${search ? `?${search}` : ""}`);
   } else if (f.id === "deal-search-form") {
     e.preventDefault();
-    const query = cleanQuery(new FormData(f).get("q"));
-    if (parseStoreLink(query)) createFromStoreLink(parseStoreLink(query).url);
+    const typed = new FormData(f).get("q");
+    const query = cleanQuery(typed);
+    if (openPastedGroupLink(typed)) askDraft = "";
+    else if (parseStoreLink(query)) createFromStoreLink(parseStoreLink(query).url);
     else if (query) {
       askDraft = "";
       go(`${askAi ? "/deals" : "/explore"}?q=${encodeURIComponent(query)}`);
@@ -8172,7 +8183,7 @@ document.addEventListener("submit", async (e) => {
     f.isConnected && f.elements.q.focus();
   } else if (f.id === "search-form") {
     e.preventDefault();
-    {
+    if (!openPastedGroupLink(new FormData(f).get("q"))) {
       const data = new FormData(f),
         category = data.get("category");
       go(
