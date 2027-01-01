@@ -632,3 +632,16 @@
     margin-bottom: 0;
   }
 }
+
+/* "Got it" is the button that finishes a group, so it stands out in green on every screen size. */
+.group-page .summary-card .summary-action-btn.primary[data-action$="confirm-receipt"],
+.group-page .summary-card .summary-action-btn.primary[data-action="confirm-cycle-receipt"] {
+  background: #15803d;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(21, 128, 61, 0.28);
+}
+.group-page .summary-card .summary-action-btn.primary[data-action$="confirm-receipt"]:hover:not(:disabled),
+.group-page .summary-card .summary-action-btn.primary[data-action="confirm-cycle-receipt"]:hover:not(:disabled) {
+  background: #166534;
+  box-shadow: 0 6px 16px rgba(21, 128, 61, 0.36);
+}

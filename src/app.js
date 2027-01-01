@@ -2571,6 +2571,7 @@ function groupPage(id) {
 /** The slip picked on the group page, kept here because a background refresh redraws the page. */
 let slipDraft = null;
 const draftSlip = (id, revision) => slipDraft?.key === `${state.user?.id}:${id}:${revision}` ? slipDraft : null;
+const receivedLabel = () => `<span class="summary-btn-left">${icon("check", 20)} <span>${t("ได้ของแล้ว")}</span></span>`;
 const stepButton = (label, attrs, kind = "primary") => `<button type="button" class="button ${kind} full summary-action-btn" ${attrs}><span>${label}</span></button>`;
 const groupStepBar = (labels, at) => `<ol class="group-steps">${labels.map((label, i) => `<li class="${i + 1 < at ? "is-done" : i + 1 === at ? "is-current" : ""}"${i + 1 === at ? ' aria-current="step"' : ""}><i>${i + 1 < at ? "✓" : i + 1}</i><span>${label}</span></li>`).join("")}</ol>`;
 /** How the item reaches members. App groups made with an old delivery choice still count as digital. */
@@ -2606,7 +2607,7 @@ function receiptStep(g, id, cycle = null) {
   const waiting = method === "digital" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งมอบ") : method === "ship_separately" ? t("สลิปผ่านแล้ว รอหัวกลุ่มส่งของ") : t("สลิปผ่านแล้ว รอหัวกลุ่มนัดรับ");
   return `${shippedAt
     ? softBox({ title: method === "digital" ? t("หัวกลุ่มแจ้งส่งมอบแล้ว") : t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) })
-    : softBox(parcel ? { title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") } : { tone: "green", icon: "check", title: waiting, note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${myParcel}${stepButton(t("ได้ของแล้ว"), `data-action="${confirmAction}" ${attrs}`, shippedAt || parcel ? "primary" : "outline")}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
+    : softBox(parcel ? { title: t("หัวกลุ่มแจ้งส่งของแล้ว"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") } : { tone: "green", icon: "check", title: waiting, note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") })}${myParcel}${stepButton(receivedLabel(), `data-action="${confirmAction}" ${attrs}`)}${stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${attrs}`, "danger-soft")}`;
 }
 /** Everyone but an owner who only receives: join, pay and attach the slip, wait, confirm. */
 function memberStepsCard(g, p, id, { isMember, isOwner, full, locked, remaining, seatMode, amount, report, actions }) {
@@ -2694,14 +2695,14 @@ function meetMemberStep(g, id, report) {
     const shippedAt = groupShipment(g), dispute = myDispute(g), rs = receiptState({ received: g.myReceipt, shippedAt, dispute });
     if (receiptDone(rs) || rs === "disputed" || rs === "refunded") return { at: receiptDone(rs) ? 4 : 3, body: receiptPanel({ state: rs, shippedAt, dispute, confirmAction: "confirm-receipt", attrs: key, shipLabel: "หัวกลุ่มแจ้งว่าให้ของแล้ว" }) };
     if (!g.meetup && !shippedAt) return { at: 2, body: softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว รอหัวกลุ่มนัดรับ"), note: t("หัวกลุ่มจะได้เงินหลังคุณได้ของ") }) + stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${key}`, "danger-soft") };
-    return { at: 3, body: softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว"), note: shippedAt ? t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) : t("รับของแล้วกด “ได้ของแล้ว” หัวกลุ่มถึงจะได้เงิน") }) + place + stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" ${key}`) + stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${key}`, "danger-soft") };
+    return { at: 3, body: softBox({ tone: "green", icon: "check", title: t("จ่ายแล้ว"), note: shippedAt ? t("ไม่แจ้งปัญหาภายใน {date} ระบบจะยืนยันว่าได้ของให้", { date: shortDate(autoReceiptAt(shippedAt)) }) : t("รับของแล้วกด “ได้ของแล้ว” หัวกลุ่มถึงจะได้เงิน") }) + place + stepButton(receivedLabel(), `data-action="confirm-receipt" ${key}`) + stepButton(t("ของมีปัญหา"), `data-action="report-problem" ${key}`, "danger-soft") };
   }
   if (report?.status === "reported") return { at: 2, body: softBox({ icon: "clock", title: t("กำลังตรวจสลิป"), note: t("รอผลก่อนแยกกัน") }) + place };
   if (g.myReceipt) return { at: 4, body: receiptPanel({ state: "received" }) };
   const payHost = softBox({ icon: "wallet", title: t("จ่ายหัวกลุ่มเองตอนรับของ"), note: t("ไม่ต้องโอนผ่านเว็บ ไม่ต้องแนบสลิป") });
   if (!g.meetup) return { at: 2, body: softBox({ icon: "clock", title: t("รอหัวกลุ่มนัดรับ"), note: t("ยังไม่ต้องจ่ายตอนนี้") }) };
   if (answer === "declined") return { at: 2, body: softBox({ tone: "amber", title: t("คุณไม่รับของ และไม่ได้จ่ายเงิน") }) + stepButton(t("เปลี่ยนใจ กลับไปนัดรับ"), next("agreed"), "outline") };
-  if (answer) return { at: 3, body: payHost + place + stepButton(t("ได้ของแล้ว"), `data-action="confirm-receipt" data-pickup ${key}`) + stepButton(t("ของไม่ตรง ไม่รับ"), next("declined"), "danger-soft") };
+  if (answer) return { at: 3, body: payHost + place + stepButton(receivedLabel(), `data-action="confirm-receipt" data-pickup ${key}`) + stepButton(t("ของไม่ตรง ไม่รับ"), next("declined"), "danger-soft") };
   return { at: 2, body: payHost + place + stepButton(t("ตกลงตามนี้"), next("agreed")) };
 }
 /** Everyone has paid or refused, and somebody paid. */
