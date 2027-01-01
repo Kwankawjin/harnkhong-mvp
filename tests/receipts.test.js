@@ -53,3 +53,16 @@ test("ยังมีคนไม่จ่าย ปิดกลุ่มไม�
   assert.equal(everyoneReceived({ ...g, memberSlips: { a: "verified", b: "reported" }, meetAnswers: { b: { state: "declined" } } }), false);
   assert.equal(everyoneReceived({ ownerId: "o", members: ["o"] }), false);
 });
+
+test("นัดรับ จ่ายกันเอง: ทุกคนกดได้ของแล้ว ปิดกลุ่มได้โดยไม่มีสลิป", () => {
+  const g = { ownerId: "o", members: ["o", "a", "b"], meetup: { at: shippedAt }, meetAnswers: { a: { state: "agreed" }, b: { state: "agreed" } }, receipts: ["a"] };
+  assert.equal(everyoneReceived(g, at(1)), false);
+  assert.equal(everyoneReceived({ ...g, receipts: ["a", "b"] }, at(1)), true);
+  assert.equal(everyoneReceived({ ...g, meetAnswers: { ...g.meetAnswers, b: { state: "declined" } } }, at(1)), true);
+  // 7 days after the meeting counts as received, but not for someone who never answered.
+  assert.equal(everyoneReceived(g, at(7)), true);
+  assert.equal(everyoneReceived({ ...g, meetAnswers: { a: { state: "agreed" } } }, at(30)), false);
+  // Everyone refused, or a slip is still being checked: not finished.
+  assert.equal(everyoneReceived({ ...g, receipts: [], meetAnswers: { a: { state: "declined" }, b: { state: "declined" } } }, at(1)), false);
+  assert.equal(everyoneReceived({ ...g, receipts: ["a", "b"], memberSlips: { b: "reported" } }, at(1)), false);
+});

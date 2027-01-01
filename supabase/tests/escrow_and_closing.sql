@@ -150,3 +150,52 @@ insert into r select 'full once more (want group_limit_reached)', pg_temp.open_g
 select * from r;
 
 rollback;
+
+-- 6. Pickup groups pay in person: no slip (needs 20270102190000_pickup_pays_in_person.sql)
+begin;
+create temp table r(step text, result text) on commit drop;
+create or replace function pg_temp.as_user(u text) returns void language sql as $$ select set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); $$;
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b'),('00000000-0000-0000-0000-00000000000c'),('00000000-0000-0000-0000-00000000000d');
+insert into public.groups (id, owner_id, request_id, listing_id, name, visibility, capacity, product_satang, delivery_per_member_satang, pricing_mode, status, total_satang, details)
+values ('11111111-0000-0000-0000-000000000006','00000000-0000-0000-0000-00000000000c', gen_random_uuid(), 'p1', 'QA pickup', 'link', 3, 30000, 0, 'seat_v3', 'ready', 30000, '{"deliveryMethod":"pickup"}');
+insert into public.group_members (group_id, user_id, display_name) values
+ ('11111111-0000-0000-0000-000000000006','00000000-0000-0000-0000-00000000000c','owner'), ('11111111-0000-0000-0000-000000000006','00000000-0000-0000-0000-00000000000a','a'), ('11111111-0000-0000-0000-000000000006','00000000-0000-0000-0000-00000000000b','b');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('a confirms before a meeting (want payment_not_verified)','ok'); exception when others then insert into r values ('a confirms before a meeting (want payment_not_verified)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.set_group_meetup('11111111-0000-0000-0000-000000000006', 'BTS Siam', now() + interval '1 day'); insert into r values ('owner sets meeting (want ok)','ok'); exception when others then insert into r values ('owner sets meeting (want ok)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('a confirms before agreeing (want payment_not_verified)','ok'); exception when others then insert into r values ('a confirms before agreeing (want payment_not_verified)', sqlerrm); end $$;
+do $$ begin perform public.answer_group_meetup('11111111-0000-0000-0000-000000000006', 'agreed'); insert into r values ('a agrees (want ok)','ok'); exception when others then insert into r values ('a agrees (want ok)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('outsider confirms (want payment_not_verified)','ok'); exception when others then insert into r values ('outsider confirms (want payment_not_verified)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('owner confirms (want payment_not_verified)','ok'); exception when others then insert into r values ('owner confirms (want payment_not_verified)', sqlerrm); end $$;
+insert into r select 'finished: nobody received (want false)', private.group_finished('11111111-0000-0000-0000-000000000006')::text;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('a confirms without paying (want ok)','ok'); exception when others then insert into r values ('a confirms without paying (want ok)', sqlerrm); end $$;
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('a confirms again (want ok)','ok'); exception when others then insert into r values ('a confirms again (want ok)', sqlerrm); end $$;
+do $$ begin perform public.answer_group_meetup('11111111-0000-0000-0000-000000000006', 'declined'); insert into r values ('a refuses after receipt (want already_received)','ok'); exception when others then insert into r values ('a refuses after receipt (want already_received)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.set_group_meetup('11111111-0000-0000-0000-000000000006', 'BTS Siam', now() + interval '1 day'); insert into r values ('owner changes meeting (want meetup_started)','ok'); exception when others then insert into r values ('owner changes meeting (want meetup_started)', sqlerrm); end $$;
+insert into r select 'finished: b has not answered (want false)', private.group_finished('11111111-0000-0000-0000-000000000006')::text;
+do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000006'); insert into r values ('owner closes too early (want group_not_finished)','ok'); exception when others then insert into r values ('owner closes too early (want group_not_finished)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+do $$ begin perform public.answer_group_meetup('11111111-0000-0000-0000-000000000006', 'agreed'); insert into r values ('b agrees (want ok)','ok'); exception when others then insert into r values ('b agrees (want ok)', sqlerrm); end $$;
+insert into r select 'finished: b agreed only (want false)', private.group_finished('11111111-0000-0000-0000-000000000006')::text;
+update public.group_meetups set meet_at = now() - interval '8 days' where group_id = '11111111-0000-0000-0000-000000000006';
+insert into r select 'finished: 7 days after the meeting (want true)', private.group_finished('11111111-0000-0000-0000-000000000006')::text;
+update public.group_meetups set meet_at = now() where group_id = '11111111-0000-0000-0000-000000000006';
+insert into public.group_payment_reports (group_id, user_id, revision, amount_satang, status) values ('11111111-0000-0000-0000-000000000006','00000000-0000-0000-0000-00000000000b',1,10000,'reported');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('b confirms while a slip is checked (want payment_not_verified)','ok'); exception when others then insert into r values ('b confirms while a slip is checked (want payment_not_verified)', sqlerrm); end $$;
+delete from public.group_payment_reports where group_id = '11111111-0000-0000-0000-000000000006';
+do $$ begin perform public.answer_group_meetup('11111111-0000-0000-0000-000000000006', 'declined'); insert into r values ('b refuses (want ok)','ok'); exception when others then insert into r values ('b refuses (want ok)', sqlerrm); end $$;
+insert into r select 'finished: a received, b refused (want true)', private.group_finished('11111111-0000-0000-0000-000000000006')::text;
+insert into r select 'money owed (want 0)', owed_satang::text from private.group_payout_summary('11111111-0000-0000-0000-000000000006');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000c');
+do $$ begin perform public.close_group('11111111-0000-0000-0000-000000000006'); insert into r values ('owner closes (want ok)','ok'); exception when others then insert into r values ('owner closes (want ok)', sqlerrm); end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+do $$ begin perform public.confirm_group_receipt('11111111-0000-0000-0000-000000000006'); insert into r values ('a confirms in a closed group (want payment_not_verified)','ok'); exception when others then insert into r values ('a confirms in a closed group (want payment_not_verified)', sqlerrm); end $$;
+select * from r;
+
+rollback;

@@ -459,14 +459,19 @@ export function receiptState({ received = false, shippedAt = null, dispute = nul
 export const receiptDone = (state) => state === "received" || state === "auto_received";
 /**
  * One-time group, seen by its owner: does every buyer have the item? Refunded buyers and people who
- * turned the item down at the pickup count as settled. The database checks again when closing.
+ * turned the item down at the pickup count as settled. Pickup members pay the host in person, so their
+ * own "received" is enough, or 7 days after a meeting they agreed to. The database checks again when closing.
  */
 export function everyoneReceived(g, now = new Date()) {
   const slip = (id) => g.memberSlips?.[id];
   const buyers = g.members.filter((id) => id !== g.ownerId);
   const disputes = (g.disputes || []).filter((d) => String(d.cycle) === "one");
-  if (!buyers.some((id) => slip(id) === "verified") || disputes.some((d) => d.status === "open")) return false;
+  const metLongAgo = g.meetup && new Date(now) >= new Date(autoReceiptAt(g.meetup.at));
+  const pickedUp = (id) => Boolean(g.meetup) && !["reported", "verified"].includes(slip(id))
+    && (Boolean(g.receipts?.includes(id)) || (metLongAgo && ["agreed", "seen"].includes(g.meetAnswers?.[id]?.state)));
+  if (!buyers.some((id) => slip(id) === "verified" || pickedUp(id)) || disputes.some((d) => d.status === "open")) return false;
   return buyers.every((id) => {
+    if (pickedUp(id)) return true;
     if (g.meetAnswers?.[id]?.state === "declined" && !["reported", "verified"].includes(slip(id))) return true;
     const state = receiptState({ received: Boolean(g.receipts?.includes(id)), shippedAt: g.shipments?.one?.at, dispute: disputes.find((d) => d.user_id === id), now });
     return state === "refunded" || (slip(id) === "verified" && receiptDone(state));

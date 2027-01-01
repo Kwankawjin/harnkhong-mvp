@@ -3192,7 +3192,7 @@ body.has-test-banner {
 }
 
 /* Group page: one card, four steps. */
-.group-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
+.group-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 20px; padding: 0; list-style: none; }
 .group-steps li { display: grid; justify-items: center; align-content: start; gap: 6px; color: var(--muted, #64748b); font-size: 0.78rem; line-height: 1.35; text-align: center; }
 .group-steps i { display: grid; place-items: center; width: 28px; height: 28px; border: 1.5px solid currentColor; border-radius: 50%; font-style: normal; font-weight: 600; }
 .group-steps .is-current { color: var(--blue); font-weight: 600; }
