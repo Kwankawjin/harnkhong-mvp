@@ -4308,18 +4308,21 @@ const push = supabaseConfigured
   ? createPush({
       supabase,
       vapidKey: import.meta.env?.VITE_VAPID_PUBLIC_KEY?.trim(),
+      userId: () => state.user?.id || null,
       onChange: () => {
         if (location.pathname === "/notifications") render();
       },
     })
   : null;
 let pushSyncedFor = null;
+let pushSyncedAt = 0;
 let pushBusy = false;
-/** Once per signed-in account: register the service worker and keep this device saved. */
+/** Per signed-in account, and hourly after that: register the service worker and keep this device saved. */
 function syncPushDevice() {
   const me = state.user?.id;
-  if (!push || !me || pushSyncedFor === me) return;
+  if (!push || !me || (pushSyncedFor === me && Date.now() - pushSyncedAt < 3_600_000)) return;
   pushSyncedFor = me;
+  pushSyncedAt = Date.now();
   void push.refresh().catch((error) => console.error("Could not check phone notifications", error));
 }
 function pushCard() {
@@ -7708,7 +7711,7 @@ document.addEventListener("click", async (e) => {
     } else if (action === "logout") {
       authSessionSync?.invalidate();
       // A signed-out phone should not keep getting this account's notifications.
-      if (push?.subscribed) await push.disable().catch((error) => console.error("Could not remove push device", error));
+      if (push?.subscribed) await push.disable({ signingOut: true }).catch((error) => console.error("Could not remove push device", error));
       pushSyncedFor = null;
       if (supabaseConfigured) {
         const { error } = await supabase.auth.signOut();
@@ -9389,6 +9392,10 @@ if (typeof document !== "undefined") {
     { passive: true },
   );
   window.addEventListener("popstate", render);
+  // A Home Screen app can stay open for days without a reload.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") syncPushDevice();
+  });
 }
 if (testMode) {
   requestMarketplace.seedTestData(TEST_USERS);

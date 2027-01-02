@@ -56,7 +56,20 @@ export function subscriptionRecord(subscription) {
   return { endpoint, p256dh, auth };
 }
 
-export function createPush({ supabase, vapidKey, onChange = () => {} }) {
+/** Remembers on this device which accounts switched notifications on, so they can be restored. */
+const PUSH_ON_KEY = "harnkhong-push-on";
+function pushWanted(storage, userId) {
+  try { return Boolean(userId) && JSON.parse(storage.getItem(PUSH_ON_KEY) || "[]").includes(userId); } catch { return false; }
+}
+function rememberPush(storage, userId, on) {
+  if (!userId) return;
+  try {
+    const others = JSON.parse(storage.getItem(PUSH_ON_KEY) || "[]").filter((id) => id !== userId);
+    storage.setItem(PUSH_ON_KEY, JSON.stringify(on ? [...others, userId].slice(-10) : others));
+  } catch { /* Without storage the switch simply has to be turned on again. */ }
+}
+
+export function createPush({ supabase, vapidKey, userId = () => null, storage = globalThis.localStorage, onChange = () => {} }) {
   let registration = null;
   let subscribed = false;
 
@@ -92,15 +105,33 @@ export function createPush({ supabase, vapidKey, onChange = () => {} }) {
     if (error) throw error;
   }
 
-  /** Re-check after sign-in: keeps a granted device saved on the signed-in account. */
+  const subscribe = (reg) =>
+    reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(vapidKey) });
+
+  /**
+   * Re-check after sign-in and when the app comes back: keeps a granted device saved on the
+   * signed-in account. Signing out, or the phone itself, can drop the subscription while the
+   * permission stays granted; an account that had it on gets it back without another tap.
+   */
   async function refresh() {
     if (support() !== "ready") {
       subscribed = false;
       onChange();
       return subscribed;
     }
-    const subscription = await currentSubscription();
-    subscribed = Boolean(subscription && Notification.permission === "granted");
+    const me = userId(), granted = Notification.permission === "granted";
+    let subscription = await currentSubscription();
+    if (!subscription && granted && pushWanted(storage, me)) {
+      await navigator.serviceWorker.ready;
+      // Signed out or switched account meanwhile: leave this device alone.
+      if (userId() !== me) return subscribed;
+      subscription = await subscribe(registration).catch((error) => {
+        console.error("Could not restore push subscription", error);
+        return null;
+      });
+    }
+    subscribed = Boolean(subscription && granted);
+    if (subscribed) rememberPush(storage, me, true);
     if (subscribed) await save(subscription).catch((error) => console.error("Could not save push subscription", error));
     onChange();
     return subscribed;
@@ -118,18 +149,17 @@ export function createPush({ supabase, vapidKey, onChange = () => {} }) {
     if (!reg) throw new Error("PUSH_NOT_READY");
     await navigator.serviceWorker.ready;
     let subscription = await reg.pushManager.getSubscription();
-    if (!subscription)
-      subscription = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidKey),
-      });
+    if (!subscription) subscription = await subscribe(reg);
     await save(subscription);
+    rememberPush(storage, userId(), true);
     subscribed = true;
     onChange();
     return true;
   }
 
-  async function disable() {
+  /** Stop pushes to this device. `signingOut` keeps the choice, so signing back in restores it. */
+  async function disable({ signingOut = false } = {}) {
+    if (!signingOut) rememberPush(storage, userId(), false);
     const subscription = await currentSubscription();
     if (subscription) {
       const endpoint = subscription.endpoint;
