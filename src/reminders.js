@@ -53,7 +53,7 @@ export function paymentReminders(groups, userId, now = new Date()) {
   const reminders = [];
   for (const group of groups || []) {
     if (!userId || !group.members?.includes(userId) || group.ownerId === userId) continue;
-    if (group.status === "cancelled") continue;
+    if (group.status === "cancelled" || group.closedAt) continue;
     if (group.billing === "monthly") {
       const cycle = currentCycle(group);
       if (!cycle || cycle.status === "closed" || !cycle.members.includes(userId)) continue;

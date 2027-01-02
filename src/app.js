@@ -3,6 +3,7 @@ import "./theme.css";
 import "./mobile.css";
 import "./dark.css";
 import { parseGroupLink } from "./group-link.js";
+import { moneySummary, groupOver } from "./money-summary.js";
 import { paymentReminders, recentCycleHistory, cycleChanges, HISTORY_KEEP_DAYS } from "./reminders.js";
 // The QR generator is only needed on payment screens, so it loads when first used.
 const loadQRCode = () => import("qrcode").then((module) => module.default || module);
@@ -658,13 +659,24 @@ const PAYOUT_QR_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PAYOUT_QR_MAX_BYTES = 5 * 1024 * 1024;
 /** Where the saved payout QR image can be shown from, or "". */
 const payoutQrSrc = (account) => (supabaseConfigured ? account?.qr_url : account?.qr_data) || "";
+/** The QR image I picked but have not saved yet; kept here because a re-render empties the file input. */
+let payoutQrDraft = null;
+const myPayoutQrDraft = () => (payoutQrDraft?.userId === state.user?.id ? payoutQrDraft : null);
+function clearPayoutQrDraft() {
+  if (payoutQrDraft) URL.revokeObjectURL(payoutQrDraft.url);
+  payoutQrDraft = null;
+}
 /** Optional QR image (PromptPay or bank app QR) the admin can scan when paying the owner. */
-function payoutQrField(account) {
-  const src = payoutQrSrc(account);
-  return `<div class="payout-qr-field"><span class="payout-qr-label">${t("QR รับเงิน (ไม่บังคับ)")}</span><small>${t("แนบรูป QR PromptPay หรือ QR จากแอปธนาคาร เพื่อให้แอดมินสแกนโอนได้ทันที")}</small>
-    <div class="payout-qr-row"><img class="payout-qr-preview" data-payout-qr-preview src="${escape(src)}" alt="${t("QR รับเงินของคุณ")}" ${src ? "" : "hidden"}/>
-    <div class="payout-qr-controls"><label class="checkout-slip-file">${icon("copy", 16)}<span data-payout-qr-status>${src ? t("เปลี่ยนรูป QR") : t("แนบรูป QR (JPG, PNG, WebP ไม่เกิน 5 MB)")}</span><input type="file" name="qr" accept="${PAYOUT_QR_TYPES.join(",")}" data-payout-qr-input/></label>
-    ${src ? `<label class="payout-qr-remove"><input type="checkbox" name="removeQr"/> ${t("ลบ QR นี้")}</label>` : ""}</div></div></div>`;
+function payoutQrField(account, error = "") {
+  const saved = payoutQrSrc(account), draft = myPayoutQrDraft(), src = draft?.url || saved;
+  const attached = src
+    ? `<div class="payout-qr-attached ${draft ? "is-draft" : ""}" role="status"><img class="payout-qr-preview" src="${escape(src)}" alt="${t("QR รับเงินของคุณ")}"/><div><strong>${icon("check", 18)} ${t("แนบรูปสำเร็จแล้ว")}</strong><small>${draft ? t("กดปุ่มบันทึกด้านล่างเพื่อใช้ QR นี้") : t("บันทึกแล้ว แอดมินใช้ QR นี้โอนเงินให้คุณ")}</small></div></div>`
+    : "";
+  return `<div class="payout-qr-field" data-payout-qr-field><span class="payout-qr-label">${t("QR รับเงิน (ไม่บังคับ)")}</span><small>${t("แนบรูป QR PromptPay หรือ QR จากแอปธนาคาร เพื่อให้แอดมินสแกนโอนได้ทันที")}</small>
+    ${attached}
+    ${error ? `<p class="payout-qr-error" role="alert">${error}</p>` : ""}
+    <label class="checkout-slip-file">${icon("copy", 16)}<span>${src ? t("เปลี่ยนรูป QR") : t("แนบรูป QR (JPG, PNG, WebP ไม่เกิน 5 MB)")}</span><input type="file" name="qr" accept="${PAYOUT_QR_TYPES.join(",")}" data-payout-qr-input/></label>
+    ${saved && !draft ? `<label class="payout-qr-remove"><input type="checkbox" name="removeQr"/> ${t("ลบ QR นี้")}</label>` : ""}</div>`;
 }
 const readFileAsDataUrl = (file) =>
   new Promise((resolve, reject) => {
@@ -4589,49 +4601,7 @@ function myOrdersPage() {
     );
   return `<div class="account-page account-orders-page">${title(t("อัปเดตคำสั่งซื้อ"), t("รายการและสถานะการชำระเงินในโหมดเดโม"))}<section class="account-card"><div class="account-card-heading"><h2>${t("รายการทั้งหมด")}</h2>${a("/profile", t("กลับไปบัญชีของฉัน"), "button subtle")}</div>${orders.length ? `<div class="order-updates-grid">${orders.map(accountOrderRow).join("")}</div>` : `<div class="account-empty"><span>${icon("calc", 26)}</span><strong>${t("ยังไม่มีคำสั่งซื้อเดโม")}</strong><p>${t("เมื่อกลุ่มครบและสรุปคำสั่งซื้อ รายการจะปรากฏที่นี่")}</p>${a("/my-groups", t("ดูกลุ่มของฉัน"), "button outline")}</div>`}</section></div>`;
 }
-/**
- * My money across every group I belong to, from the real records: payment reports for
- * one-time groups, the current cycle for monthly groups, and payouts I received as an owner.
- */
-function myMoneySummary(userId = state.user?.id) {
-  const mine = state.groups.filter((g) => g.members.includes(userId));
-  const summary = { groups: mine.length, owned: 0, due: 0, waiting: 0, pending: 0, pendingCount: 0, paid: 0, received: 0, entries: [] };
-  for (const g of mine) {
-    if (g.ownerId === userId) {
-      summary.owned += 1;
-      for (const payout of g.payoutsReceived || []) {
-        summary.received += Number(payout.net_satang) || 0;
-        summary.entries.push({ group: g, amount: Number(payout.net_satang) || 0, status: "received", at: payout.paid_at });
-      }
-      continue;
-    }
-    if (g.billing === "monthly") {
-      const cycle = currentCycle(g);
-      if (!cycle || !cycle.members.includes(userId)) continue;
-      const amount = Number(cycle.amounts[userId]) || 0;
-      const status = cycle.payments[userId];
-      if (status === "verified") summary.paid += amount;
-      else if (status === "reported") { summary.pending += amount; summary.pendingCount += 1; }
-      else if (cycle.status !== "closed") summary.due += amount;
-      summary.entries.push({ group: g, amount, status: status || "due", at: cycle.start, cycle: cycle.number });
-      continue;
-    }
-    const report = g.paymentReport;
-    const amount = Number(report?.amount_satang ?? shares(g)[userId]) || 0;
-    const full = groupFull(g);
-    if (report?.status === "verified") summary.paid += amount;
-    else if (report?.status === "reported") { summary.pending += amount; summary.pendingCount += 1; }
-    else if (full && allApproved(g)) summary.due += amount;
-    else {
-      // Not full or not everyone confirmed yet: my seat price, due once the group is ready.
-      summary.waiting += amount;
-      continue;
-    }
-    summary.entries.push({ group: g, amount, status: report?.status || "due", at: report?.reported_at });
-  }
-  summary.entries.sort((x, y) => Date.parse(y.at || 0) - Date.parse(x.at || 0));
-  return summary;
-}
+const myMoneySummary = (userId = state.user?.id) => moneySummary(state.groups, userId, { paysHost });
 function moneyEntryRow(entry) {
   const labels = { due: "ต้องโอน", reported: "รอตรวจสลิป", verified: "ชำระแล้ว", rejected: "สลิปไม่ผ่าน", received: "ได้รับเงินแล้ว" };
   const tone = { due: "warn", reported: "info", verified: "ok", rejected: "bad", received: "ok" }[entry.status] || "info";
@@ -4696,7 +4666,7 @@ function profile() {
           <div class="account-profile-line"><span class="avatar large">${avatar}</span><div class="account-profile-identity"><h2 id="account-name">${escape(state.user.name)}</h2><p>${sellerRole ? t("บัญชีผู้ขายเดโม") : t(supabaseConfigured ? "สมาชิก" : "สมาชิกเดโม")}</p><div class="account-profile-actions"><button class="button outline" data-action="edit-profile">${icon("settings", 17)} ${t("ตั้งค่าบัญชี")}</button>${supabaseConfigured && activeSupabaseSession?.user?.app_metadata?.role === "admin" ? a("/admin", "Admin", "button outline") : ""}${supabaseConfigured ? `<button class="button subtle" data-action="logout">${t("ออกจากระบบ")}</button>` : ""}</div></div></div>
           <div class="account-demo-note">${icon("shield", 21)}<div><strong>${t("ความปลอดภัยของเว็บไซต์")}</strong><p>${t(supabaseConfigured ? "ข้อมูลส่วนตัวและการทำรายการของคุณได้รับการปกป้อง เพื่อให้ใช้งานได้อย่างปลอดภัยและมั่นใจ" : "บัญชีตัวอย่างเก็บข้อมูลไว้ในเบราว์เซอร์นี้เท่านั้น")}</p></div></div>
         </section>
-        <section class="account-card account-summary" aria-labelledby="account-summary-title"><div class="account-card-heading"><div><h2 id="account-summary-title">${t("สรุปข้อมูลของฉัน")}</h2><p>${t("ยอดเงินจากทุกกลุ่มที่คุณอยู่")}</p></div>${a("/my-groups", t("ดูกลุ่มของฉัน"), "button subtle")}</div><div class="account-summary-grid"><div class="account-summary-tile blue"><span class="account-summary-icon">${icon("users", 22)}</span><div><span>${t("กลุ่มที่เข้าร่วม")}</span><strong>${mySums.groups}</strong><small>${mySums.owned ? t("เป็นหัวกลุ่ม {count} กลุ่ม", { count: mySums.owned }) : t("กลุ่ม")}</small></div></div><div class="account-summary-tile violet"><span class="account-summary-icon">${icon("calc", 22)}</span><div><span>${t("ต้องโอน")}</span><strong>${money(mySums.due)}</strong><small>${mySums.waiting ? t("อีก {amount} เมื่อกลุ่มครบ", { amount: money(mySums.waiting) }) : t("กลุ่มที่ครบและยืนยันยอดแล้ว")}</small></div></div><div class="account-summary-tile amber"><span class="account-summary-icon">${icon("clock", 22)}</span><div><span>${t("รอตรวจสลิป")}</span><strong>${mySums.pendingCount}</strong><small>${t("สลิป · แอดมินกำลังตรวจ")}</small></div></div><div class="account-summary-tile mint"><span class="account-summary-icon">${icon("check", 22)}</span><div><span>${t("ชำระแล้ว")}</span><strong>${money(mySums.paid)}</strong><small>${mySums.owned ? t("ได้รับจากกลุ่ม {amount}", { amount: money(mySums.received) }) : t("ยืนยันโดยแอดมินแล้ว")}</small></div></div></div></section>
+        <section class="account-card account-summary" aria-labelledby="account-summary-title"><div class="account-card-heading"><div><h2 id="account-summary-title">${t("สรุปข้อมูลของฉัน")}</h2><p>${t("นับเฉพาะกลุ่มที่ยังไม่จบ ส่วนยอดชำระแล้วรวมทุกกลุ่ม")}</p></div>${a("/my-groups", t("ดูกลุ่มของฉัน"), "button subtle")}</div><div class="account-summary-grid"><div class="account-summary-tile blue"><span class="account-summary-icon">${icon("users", 22)}</span><div><span>${t("กลุ่มที่เข้าร่วม")}</span><strong>${mySums.groups}</strong><small>${mySums.owned ? t("เป็นหัวกลุ่ม {count} กลุ่ม", { count: mySums.owned }) : t("กลุ่ม")}</small></div></div><div class="account-summary-tile violet"><span class="account-summary-icon">${icon("calc", 22)}</span><div><span>${t("ต้องโอน")}</span><strong>${money(mySums.due)}</strong><small>${mySums.waiting ? t("อีก {amount} เมื่อกลุ่มครบ", { amount: money(mySums.waiting) }) : t("กลุ่มที่ครบและยืนยันยอดแล้ว")}</small></div></div><div class="account-summary-tile amber"><span class="account-summary-icon">${icon("clock", 22)}</span><div><span>${t("รอตรวจสลิป")}</span><strong>${mySums.pendingCount}</strong><small>${t("สลิป · แอดมินกำลังตรวจ")}</small></div></div><div class="account-summary-tile mint"><span class="account-summary-icon">${icon("check", 22)}</span><div><span>${t("ชำระแล้ว")}</span><strong>${money(mySums.paid)}</strong><small>${mySums.owned || mySums.received ? t("ได้รับจากกลุ่ม {amount}", { amount: money(mySums.received) }) : t("ยืนยันโดยแอดมินแล้ว")}</small></div></div></div></section>
         ${
           supabaseConfigured
             ? ""
@@ -4729,7 +4699,7 @@ function profileBadgeFace(user, back = false) {
     (group) =>
       Array.isArray(group.members) &&
       group.members.includes(user.id) &&
-      group.status !== "cancelled",
+      !groupOver(group),
   );
   const base = {
     position: "relative",
@@ -6379,24 +6349,18 @@ document.addEventListener("change", async (e) => {
     return;
   }
   if (input.matches?.("[data-payout-qr-input]")) {
-    const form = input.closest("#payout-account-form"),
-      status = form?.querySelector("[data-payout-qr-status]"),
-      preview = form?.querySelector("[data-payout-qr-preview]"),
-      file = input.files?.[0];
-    if (file && (!PAYOUT_QR_TYPES.includes(file.type) || file.size > PAYOUT_QR_MAX_BYTES)) {
-      input.value = "";
-      if (status) status.textContent = t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 5 MB");
-      return;
+    const file = input.files?.[0];
+    if (!file) return;
+    const valid = PAYOUT_QR_TYPES.includes(file.type) && file.size <= PAYOUT_QR_MAX_BYTES;
+    if (valid) {
+      clearPayoutQrDraft();
+      payoutQrDraft = { userId: state.user.id, file, url: URL.createObjectURL(file) };
     }
-    if (status && file) status.textContent = file.name;
-    if (preview && file) {
-      if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
-      preview.dataset.objectUrl = URL.createObjectURL(file);
-      preview.src = preview.dataset.objectUrl;
-      preview.hidden = false;
-    }
-    const remove = form?.querySelector('[name="removeQr"]');
-    if (remove && file) remove.checked = false;
+    input.closest("[data-payout-qr-field]").outerHTML = payoutQrField(
+      myPayoutAccount() || {},
+      valid ? "" : t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 5 MB"),
+    );
+    document.querySelector("[data-payout-qr-input]")?.focus({ preventScroll: true });
     return;
   }
   if (input.name === "method" && input.closest("#payout-account-form")) {
@@ -8442,7 +8406,7 @@ document.addEventListener("submit", async (e) => {
         throw new Error(t("PromptPay ต้องเป็นเบอร์มือถือ 10 หลัก หรือเลขบัตรประชาชน 13 หลัก"));
       if (method === "bank" && !/^\d{10,15}$/.test(account.accountNumber))
         throw new Error(t("เลขบัญชีต้องเป็นตัวเลข 10–15 หลัก"));
-      const qrFile = d.get("qr") instanceof File && d.get("qr").size ? d.get("qr") : null,
+      const qrFile = myPayoutQrDraft()?.file || null,
         removeQr = !qrFile && d.get("removeQr") === "on";
       if (qrFile && (!PAYOUT_QR_TYPES.includes(qrFile.type) || qrFile.size > PAYOUT_QR_MAX_BYTES))
         throw new Error(t("กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ขนาดไม่เกิน 5 MB"));
@@ -8471,6 +8435,7 @@ document.addEventListener("submit", async (e) => {
           },
         });
       }
+      clearPayoutQrDraft();
       render();
       alertMessage(t("บันทึกบัญชีรับเงินแล้ว"));
     } catch (err) {

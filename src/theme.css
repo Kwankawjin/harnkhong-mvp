@@ -1088,8 +1088,8 @@ h3 {
   .payout-account-form .button {
     grid-column: 1 / -1;
   }
-  .payout-account-form .payout-qr-controls {
-    flex: 0 1 360px;
+  .payout-account-form label.checkout-slip-file {
+    max-width: 360px;
   }
 }
 
@@ -2571,29 +2571,49 @@ body:has(.chat-workspace) .site-footer {
 .payout-qr-field > small {
   color: var(--hk-muted, #5b6b7f);
 }
-.payout-qr-row {
+.payout-qr-attached {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, #15803d 35%, var(--hk-paper));
+  border-radius: var(--hk-radius-control);
+  background: color-mix(in srgb, #15803d 8%, var(--hk-paper));
+}
+.payout-qr-attached > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.payout-qr-attached strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #15803d;
+}
+.payout-qr-attached small {
+  color: var(--hk-ink);
+}
+:root[data-theme="dark"] .payout-qr-attached strong {
+  color: var(--dk-green);
+}
+.payout-qr-error {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .payout-qr-error {
+  color: #fca5a5;
 }
 .payout-qr-preview {
-  width: 120px;
-  height: 120px;
+  flex: none;
+  width: 88px;
+  height: 88px;
   object-fit: contain;
   padding: 6px;
   border: 1px solid var(--hk-sky-300);
   border-radius: var(--hk-radius-control);
   background: #fff;
-}
-.payout-qr-preview[hidden] {
-  display: none;
-}
-.payout-qr-controls {
-  display: grid;
-  flex: 1 1 200px;
-  gap: 8px;
-  min-width: 0;
 }
 .payout-account-form label.checkout-slip-file {
   display: flex;
