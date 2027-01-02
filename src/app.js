@@ -108,7 +108,8 @@ import { testMode,
   saveAuthenticatedAddress,
 } from "./supabase.js";
 import { createAuthSessionSync } from "./auth-session.js";
-import { createPush } from "./push.js";
+import { createPush, isIos } from "./push.js";
+import { installKind, markPromptSeen, nextPrompt, seenPrompts } from "./app-prompts.js";
 import { createRequestMarketplace } from "./request-marketplace.js";
 
 const BANK_PAYMENT_QR_SRC = "/images/bank-payment-qr.webp";
@@ -4323,7 +4324,97 @@ function syncPushDevice() {
   if (!push || !me || (pushSyncedFor === me && Date.now() - pushSyncedAt < 3_600_000)) return;
   pushSyncedFor = me;
   pushSyncedAt = Date.now();
-  void push.refresh().catch((error) => console.error("Could not check phone notifications", error));
+  void push.refresh()
+    .catch((error) => console.error("Could not check phone notifications", error))
+    .finally(() => {
+      pushChecked = true;
+      scheduleAppPrompt();
+    });
+}
+/* ---------- One-time pop-ups: turn on notifications, add to Home Screen ---------- */
+let pushChecked = false;
+let appPromptTimer = null;
+let appPromptDone = false;
+/** Chrome on Android hands over its own install pop-up; kept until the person presses our button. */
+let installEvent = null;
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    if (!installKind(window, true)) return;
+    event.preventDefault();
+    installEvent = event;
+  });
+  window.addEventListener("appinstalled", () => {
+    installEvent = null;
+    markPromptSeen(localStorage, "install");
+  });
+}
+/** Wait for a quiet moment: signed in, page loaded, nothing open and no form being filled in. */
+function scheduleAppPrompt() {
+  if (appPromptDone || appPromptTimer || !push || !pushChecked || !state.user) return;
+  appPromptTimer = setTimeout(() => {
+    appPromptTimer = null;
+    showAppPrompt();
+  }, 1500);
+}
+function showAppPrompt() {
+  if (appPromptDone || !state.user || groupsLoading || authModalActive || mobileMenuOpen) return;
+  // Not in the middle of something; the next page shows it instead.
+  if (/^\/(groups\/create|checkout|admin|login|register|requests\/new|notifications)/.test(location.pathname)) return;
+  if (document.visibilityState !== "visible" || document.querySelector("dialog[open]") || hasUnsavedInput()) return;
+  const install = installKind(window, Boolean(installEvent));
+  const kind = nextPrompt({
+    seen: seenPrompts(localStorage),
+    support: push.support(),
+    subscribed: push.subscribed,
+    install,
+  });
+  appPromptDone = true;
+  if (kind && markPromptSeen(localStorage, kind)) openAppPrompt(kind, install);
+}
+function openAppPrompt(kind, install) {
+  const later = t("เปลี่ยนใจเมื่อไหร่ กดไอคอนกระดิ่งมุมขวาบน แล้วกด \"เปิดแจ้งเตือน\" ได้เลย");
+  const steps = {
+    ios: [t("กดปุ่มแชร์ของเบราว์เซอร์ (สี่เหลี่ยมมีลูกศรชี้ขึ้น)"), t("เลื่อนลงแล้วเลือก \"เพิ่มไปยังหน้าจอโฮม\""), t("เปิดหารของจากไอคอนบนหน้าจอโฮม")],
+    android: [t("กดเมนู ⋮ มุมขวาบนของเบราว์เซอร์"), t("เลือก \"เพิ่มลงในหน้าจอหลัก\" หรือ \"ติดตั้งแอป\""), t("เปิดหารของจากไอคอนบนหน้าจอหลัก")],
+    "in-app": [t("กดเมนูของแอปนี้ แล้วเลือกเปิดในเบราว์เซอร์ (Safari หรือ Chrome)"), t("เข้าสู่ระบบในเบราว์เซอร์ แล้วเพิ่มหารของไปยังหน้าจอโฮม")],
+  }[install];
+  const dialog = document.createElement("dialog");
+  dialog.className = "app-prompt";
+  dialog.setAttribute("aria-labelledby", "app-prompt-title");
+  dialog.innerHTML = kind === "push"
+    ? `<span class="app-prompt-icon">${icon("bell", 30)}</span><h2 id="app-prompt-title">${t("เปิดการแจ้งเตือนไหม?")}</h2>
+      <p>${t("จะได้ไม่พลาดยอดที่ต้องจ่าย แชต และความเคลื่อนไหวของกลุ่ม แม้ไม่ได้เปิดเว็บอยู่")}</p>
+      <div class="app-prompt-actions"><button type="button" class="button primary" data-prompt="push">${icon("bell", 18)} ${t("เปิดแจ้งเตือน")}</button><button type="button" class="button outline" data-prompt="no-push">${t("ไม่เปิด")}</button></div>
+      <small>${later}</small>`
+    : `<img class="app-prompt-logo" src="/icon-192.png" alt=""/><h2 id="app-prompt-title">${t("เพิ่มหารของไว้หน้าจอโฮม")}</h2>
+      <p>${isIos() ? t("เข้าได้ในแตะเดียวเหมือนแอป และบน iPhone/iPad ต้องเพิ่มก่อนถึงจะเปิดแจ้งเตือนได้") : t("เข้าได้ในแตะเดียวเหมือนแอป ไม่ต้องโหลดจากสโตร์")}</p>
+      ${steps ? `<ol>${steps.map((step) => `<li>${step}</li>`).join("")}</ol>` : ""}
+      <div class="app-prompt-actions">${steps ? `<button type="button" class="button primary" data-prompt="close">${t("เข้าใจแล้ว")}</button>` : `<button type="button" class="button primary" data-prompt="install">${icon("plus", 18)} ${t("เพิ่มไปหน้าจอโฮม")}</button><button type="button" class="button outline" data-prompt="close">${t("ไว้ทีหลัง")}</button>`}</div>`;
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", async (event) => {
+    const choice = event.target.closest("[data-prompt]")?.dataset.prompt;
+    if (!choice) return;
+    dialog.close();
+    if (choice === "no-push") alertMessage(later, "info");
+    if (choice === "install") {
+      const ready = installEvent;
+      installEvent = null;
+      await ready?.prompt?.().catch?.((error) => console.error("Install prompt failed", error));
+    }
+    if (choice === "push") {
+      // Called straight from the tap: phones only show their permission question then.
+      try {
+        await push.enable();
+        alertMessage(t("เปิดแจ้งเตือนบนมือถือแล้ว"));
+      } catch (error) {
+        console.error(error);
+        if (error?.message === "PUSH_DISMISSED") alertMessage(later, "info");
+        else alertError(t(PUSH_ERRORS[error?.message] || "ตั้งค่าแจ้งเตือนไม่สำเร็จ ลองใหม่อีกครั้ง"));
+      }
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function pushCard() {
   if (!push) return "";
@@ -5457,6 +5548,7 @@ function render() {
   }
   adminPageModule?.unmountAdminPage();
   syncPushDevice();
+  scheduleAppPrompt();
   const createGroupRoute = location.pathname === "/groups/create";
   if (
     !/^\/groups\/[^/]+\/chat$/.test(location.pathname) &&
