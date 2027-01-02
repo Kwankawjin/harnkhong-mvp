@@ -200,3 +200,24 @@ test("an invite link never replaces the full group of someone who is already in"
   await c.refreshSupabaseGroups();
   assert.equal(c.state.groups.find((g) => g.id === "g1").short, true);
 });
+test("coming back from the photo picker does not reload over a half-filled form", async () => {
+  const { context: c, requests, authChanged, scheduled } = app();
+  let renders = 0;
+  c.render = () => { renders += 1; };
+  requests.push(Promise.resolve(snapshot("mine")));
+  await c.syncSupabaseSession(session("A"));
+  renders = 0;
+  c.hasUnsavedInput = () => true;
+  const renewed = session("A");
+  authChanged("SIGNED_IN", renewed);
+  assert.equal(renders, 0);
+  assert.equal(scheduled.length, 0);
+  assert.equal(c.activeSupabaseSession, renewed);
+  // Another account, or nothing unsaved, still reloads.
+  c.hasUnsavedInput = () => false;
+  authChanged("SIGNED_IN", session("A"));
+  assert.equal(scheduled.length, 1);
+  c.hasUnsavedInput = () => true;
+  authChanged("SIGNED_IN", session("B"));
+  assert.equal(c.state.user, null);
+});

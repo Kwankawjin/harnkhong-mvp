@@ -6282,6 +6282,34 @@ function updateAvatarPreview() {
       : escape(state.user.name.slice(0, 1));
   }
 }
+/** The file input whose picker was opened last. */
+let pickedFileInput = null;
+// A render while the picker is open replaces the input, and its change event then never reaches the
+// document. Hand the chosen files to the input that took its place.
+document.addEventListener("click", (e) => {
+  const input = e.target;
+  if (!input.matches?.('input[type="file"]')) return;
+  const all = () => [...document.querySelectorAll('input[type="file"]')],
+    index = all().indexOf(input),
+    path = location.pathname;
+  pickedFileInput = input;
+  input.onchange = () => {
+    if (input.isConnected || !input.files.length || location.pathname !== path) return;
+    const next = input.id ? document.getElementById(input.id) : all()[index];
+    if (!next) return;
+    next.files = input.files;
+    next.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+});
+/** True while a file is being picked or a field holds something typed but not saved. */
+function hasUnsavedInput() {
+  if (pickedFileInput?.isConnected) return true;
+  return [...document.querySelectorAll("#app input, #app textarea, #app select")].some((el) =>
+    el.type === "checkbox" || el.type === "radio"
+      ? el.checked !== el.defaultChecked
+      : el.type !== "file" && "defaultValue" in el && el.value !== el.defaultValue,
+  );
+}
 document.addEventListener("change", async (e) => {
   const input = e.target,
     isGroup = input.id === "group-images",
@@ -6383,7 +6411,7 @@ document.addEventListener("change", async (e) => {
   }
   const files = [...input.files];
   if (!files.length) return;
-  const status = document.querySelector(
+  let status = document.querySelector(
     isGroup
       ? "#image-upload-status"
       : isListing
@@ -6402,16 +6430,19 @@ document.addEventListener("change", async (e) => {
     input.disabled = true;
     submit.disabled = true;
     status.textContent = t("กำลังเตรียมรูป กรุณารอสักครู่");
-    const images = [];
+    const images = [],
+      draft = isGroup ? groupImages : isListing ? listingImages : null;
     for (const file of files) images.push(await readLocalImage(file));
-    if (!input.isConnected) return;
+    // Leaving the page starts a new draft; a plain re-render keeps it, so the images still belong here.
+    if (draft ? draft !== (isGroup ? groupImages : listingImages) : !input.isConnected) return;
+    if (!input.isConnected) status = document.querySelector(isGroup ? "#image-upload-status" : "#listing-image-status") || status;
     if (isGroup) {
       groupImages.push(...images);
-      document.querySelector("#image-draft").innerHTML = gallery(
-        groupImages,
-        true,
-      );
-      updatePreview();
+      const holder = document.querySelector("#image-draft");
+      if (holder) {
+        holder.innerHTML = gallery(groupImages, true);
+        updatePreview();
+      }
     } else if (isListing) {
       listingImages.push(...images);
       renderListingImages();
@@ -9391,6 +9422,17 @@ if (supabaseConfigured) {
   });
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY") passwordRecoveryPending = true;
+    // Supabase repeats SIGNED_IN whenever the page comes back into view (after the photo picker,
+    // the camera or another app). Reloading then would wipe a half-filled form.
+    if (
+      ["SIGNED_IN", "TOKEN_REFRESHED"].includes(event) &&
+      !groupsLoading && !groupsError &&
+      state.user?.id && state.user.id === session?.user?.id &&
+      hasUnsavedInput()
+    ) {
+      activeSupabaseSession = session;
+      return;
+    }
     beginSupabaseSession(session);
     const sync = () => {
       if (activeSupabaseSession === session) void authSessionSync.sync(session);
